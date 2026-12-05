@@ -1,0 +1,228 @@
+/**
+ * End-to-end check of the two flows that matter, driven through the exact
+ * state logic the screens use (src/logic.ts) with a JSON round-trip standing
+ * in for a page refresh.
+ *
+ *   npm run verify
+ */
+import { L, queryRequests, queryListings, rating, otherParty, uid } from '../src/logic'
+import { seedState, SCHEMA_VERSION } from '../src/seed'
+import type { AppState } from '../src/types'
+
+let failures = 0
+let checks = 0
+
+function check(label: string, cond: boolean, detail = '') {
+  checks++
+  if (cond) {
+    console.log(`  \x1b[32m✓\x1b[0m ${label}`)
+  } else {
+    failures++
+    console.log(`  \x1b[31m✗ ${label}\x1b[0m ${detail}`)
+  }
+}
+
+/** Stands in for closing and reopening the tab. */
+function refresh(state: AppState): AppState {
+  const raw = JSON.stringify(state)
+  const parsed = JSON.parse(raw) as AppState
+  if (parsed.version !== SCHEMA_VERSION) throw new Error('version mismatch on reload')
+  return parsed
+}
+
+const iso = (daysFromNow: number) => new Date(Date.now() + daysFromNow * 864e5).toISOString().slice(0, 10)
+
+/* ================================================================== */
+console.log('\nFlow 1 — publish a request with a deadline, find it, save it, see it on the profile')
+/* ================================================================== */
+
+let s = seedState()
+s.currentUserId = 'nina'
+
+const deadline = iso(5)
+const requestId = uid('r')
+L.createPost(s, {
+  kind: 'request', type: 'good', title: 'Looking for a desk chair',
+  description: 'Any sturdy chair works, mine finally gave out.',
+  category: 'Furniture', images: ['🪑'], tradeOptions: ['Custom cake', 'Posters'],
+  openToOther: true, status: 'open', neededBy: deadline,
+} as any, requestId)
+
+s = refresh(s)
+check('request persists across a refresh', !!s.posts.find(p => p.id === requestId))
+
+// free-text search from the Requests screen
+let found = queryRequests(s, { type: 'good', q: 'desk chair' })
+check('search for "desk chair" finds it', found.some(p => p.id === requestId), `got ${found.map(p => p.title).join(', ')}`)
+
+// deadline filter + sort
+found = queryRequests(s, { type: 'good', needed: 'Within a week', sort: 'Soonest deadline' })
+check('"Within a week" deadline filter includes it', found.some(p => p.id === requestId))
+check('soonest-deadline sort puts earlier deadlines first', found.every((p, i) =>
+  i === 0 || !found[i - 1].neededBy || !p.neededBy || found[i - 1].neededBy! <= p.neededBy!))
+
+const noDeadline = queryRequests(s, { type: 'good', needed: 'No deadline' })
+check('"No deadline" filter excludes it', !noDeadline.some(p => p.id === requestId))
+
+// category filter
+check('category filter narrows to Furniture',
+  queryRequests(s, { type: 'good', category: 'Furniture' }).every(p => p.category === 'Furniture'))
+
+// save into a named favorites group
+const groupId = uid('g')
+L.addGroup(s, groupId, 'Studio needs')
+L.toggleSave(s, requestId)
+L.moveSaved(s, requestId, groupId)
+s = refresh(s)
+
+const saved = s.userData['nina'].saved.find(x => x.postId === requestId)
+check('saved into a favorites group, after a refresh', saved?.groupId === groupId)
+check('the group exists by name', s.userData['nina'].groups.some(g => g.id === groupId && g.name === 'Studio needs'))
+
+// Profile -> My requests
+const myOpen = s.posts.filter(p => p.ownerId === 'nina' && p.kind === 'request' && p.status === 'open')
+check('appears under Profile → My requests (Open)', myOpen.some(p => p.id === requestId))
+
+// close it, and it moves to the Closed tab and out of browse
+L.setStatus(s, requestId, 'closed')
+check('closing it moves it out of browse', !queryRequests(s, { type: 'good', q: 'desk chair' }).some(p => p.id === requestId))
+check('closed request shows under the Closed tab',
+  s.posts.filter(p => p.ownerId === 'nina' && p.kind === 'request' && p.status === 'closed').some(p => p.id === requestId))
+L.setStatus(s, requestId, 'open')
+
+/* ================================================================== */
+console.log('\nFlow 2 — service listing → profile → propose → agree → meet → complete → rate')
+/* ================================================================== */
+
+s = seedState()
+s.currentUserId = 'amber'
+
+// open a service listing and its poster's profile
+const service = queryListings(s, { type: 'service' }).find(p => p.id === 'p-gradphotos')!
+check('Leo\'s grad photo session is live under Services', !!service)
+const leo = s.students.find(x => x.id === service.ownerId)!
+const leoLiveBefore = s.posts.filter(p => p.ownerId === 'leo' && p.kind === 'listing' && p.status === 'live').length
+check('poster profile shows live listings', leoLiveBefore > 0)
+
+// propose a trade from the listing
+const convId = L.openConversation(s, service.id, 'leo', uid('c'))
+check('messaging the poster opens a conversation tied to the listing',
+  s.conversations.find(c => c.id === convId)?.postId === service.id)
+
+L.sendMessage(s, convId, uid('m'), 'Would you trade a grad photo session for a gel set?')
+L.setTradeItems(s, convId, 'amber', [{ id: uid('ti'), label: 'Gel manicures', postId: 'p-gel', detail: 'Listing · Recurring' }])
+L.setTradeItems(s, convId, 'leo', [{ id: uid('ti'), label: 'Grad photo session', postId: 'p-gradphotos', detail: 'Listing · One-time' }])
+L.sendProposal(s, convId, uid('pr'), uid('m'))
+s = refresh(s)
+
+let conv = s.conversations.find(c => c.id === convId)!
+check('proposal is pending and names both sides', conv.trade.proposal?.status === 'pending'
+  && !!conv.trade.proposal?.offers['amber']?.length && !!conv.trade.proposal?.offers['leo']?.length)
+check('conversation sits under Negotiating', conv.trade.status === 'negotiating')
+
+// the other side answers
+L.switchUser(s, 'leo')
+L.respondProposal(s, convId, true, uid('m'))
+L.proposeMeetup(s, convId, 'Rotunda steps', iso(2), '15:00', uid('m'))
+s = refresh(s)
+conv = s.conversations.find(c => c.id === convId)!
+check('Leo accepted the proposal', conv.trade.proposal?.status === 'accepted')
+check('still negotiating until the meetup is confirmed by both', conv.trade.status === 'negotiating')
+
+// back to Amber to confirm
+L.switchUser(s, 'amber')
+L.confirmMeetup(s, convId, uid('m'))
+s = refresh(s)
+conv = s.conversations.find(c => c.id === convId)!
+check('trade is confirmed once both agreed to the meetup', conv.trade.status === 'confirmed')
+check('meetup carries date, time and place',
+  conv.trade.meetup?.location === 'Rotunda steps' && !!conv.trade.meetup?.date && conv.trade.meetup?.time === '15:00')
+
+const confirmedInbox = s.conversations.filter(c => c.participants.includes('amber') && c.trade.status === 'confirmed')
+check('shows under Inbox → Confirmed upcoming', confirmedInbox.some(c => c.id === convId))
+check('no longer under Inbox → Negotiating',
+  !s.conversations.filter(c => c.participants.includes('amber') && c.trade.status === 'negotiating').some(c => c.id === convId))
+
+// complete it from both sides
+const amberTradesBefore = s.students.find(x => x.id === 'amber')!.successfulTrades
+const leoTradesBefore = s.students.find(x => x.id === 'leo')!.successfulTrades
+
+L.markComplete(s, convId, uid('m'), uid('m'))
+conv = s.conversations.find(c => c.id === convId)!
+check('one side marking complete does not finish the trade', conv.trade.status === 'confirmed')
+
+L.switchUser(s, 'leo')
+L.markComplete(s, convId, uid('m'), uid('m'))
+s = refresh(s)
+conv = s.conversations.find(c => c.id === convId)!
+check('trade completes when both sides mark it', conv.trade.status === 'completed')
+
+check('both students gained a successful trade',
+  s.students.find(x => x.id === 'amber')!.successfulTrades === amberTradesBefore + 1 &&
+  s.students.find(x => x.id === 'leo')!.successfulTrades === leoTradesBefore + 1)
+
+check('the one-time service listing moved to Past listings',
+  s.posts.find(p => p.id === 'p-gradphotos')!.status === 'traded')
+check('the recurring listing stayed live for future exchanges',
+  s.posts.find(p => p.id === 'p-gel')!.status === 'live')
+check('the traded listing is gone from browse',
+  !queryListings(s, { type: 'service' }).some(p => p.id === 'p-gradphotos'))
+
+// ratings
+const amberRatingBefore = rating(s.students.find(x => x.id === 'amber')!)
+L.rateTrade(s, convId, 5, 'Showed up early, great shots.')   // leo rates amber
+L.switchUser(s, 'amber')
+L.rateTrade(s, convId, 4, 'Photos took a while but worth it.') // amber rates leo
+s = refresh(s)
+conv = s.conversations.find(c => c.id === convId)!
+
+check('both ratings are recorded on the trade', conv.trade.ratings.length === 2)
+check("the rated student's average moved", rating(s.students.find(x => x.id === 'amber')!) !== amberRatingBefore)
+check('a rating can be revised without double counting', (() => {
+  const before = s.students.find(x => x.id === 'leo')!.ratingCount
+  L.rateTrade(s, convId, 2, 'changed my mind')
+  return s.students.find(x => x.id === 'leo')!.ratingCount === before
+})())
+
+const history = s.conversations.filter(c => c.participants.includes('amber') && c.trade.status === 'completed')
+check('appears in Profile → Trades history', history.some(c => c.id === convId))
+check('conversation is out of both inbox tabs',
+  !s.conversations.filter(c => c.participants.includes('amber') && ['negotiating', 'confirmed'].includes(c.trade.status))
+    .some(c => c.id === convId))
+check('the other party resolves correctly from either side',
+  otherParty(conv, 'amber') === 'leo' && otherParty(conv, 'leo') === 'amber')
+
+/* ================================================================== */
+console.log('\nExtras — seeded state, favorites, listing lifecycle')
+/* ================================================================== */
+
+s = seedState()
+check('seed has students, posts and conversations',
+  s.students.length >= 5 && s.posts.length >= 15 && s.conversations.length >= 3)
+check('seed has a negotiating and a confirmed conversation',
+  s.conversations.some(c => c.trade.status === 'negotiating') && s.conversations.some(c => c.trade.status === 'confirmed'))
+check('seed has a completed trade with ratings',
+  s.conversations.some(c => c.trade.status === 'completed' && c.trade.ratings.length === 2))
+check('goods and services both have live listings',
+  queryListings(s, { type: 'good' }).length > 0 && queryListings(s, { type: 'service' }).length > 0)
+check('exchange filter works on listings',
+  queryListings(s, { type: 'good', exchange: 'Meal swipe' }).every(p => p.tradeOptions.includes('Meal swipe')))
+check('condition filter works on listings',
+  queryListings(s, { type: 'good', condition: 'Like new' }).every(p => p.condition === 'Like new'))
+
+L.switchUser(s, 'amber')
+L.toggleSave(s, 'p-headphones')
+check('a new save lands in Ungrouped', s.userData['amber'].saved.find(x => x.postId === 'p-headphones')?.groupId === null)
+L.toggleSave(s, 'p-headphones')
+check('tapping the heart again unsaves it', !s.userData['amber'].saved.some(x => x.postId === 'p-headphones'))
+L.deleteGroup(s, 'g-dorm')
+check('deleting a group keeps its posts in Ungrouped',
+  s.userData['amber'].saved.some(x => x.postId === 'p-chair' && x.groupId === null))
+
+L.setStatus(s, 'p-lamp', 'ended')
+check('ending a listing removes it from browse', !queryListings(s, { type: 'good' }).some(p => p.id === 'p-lamp'))
+L.setStatus(s, 'p-lamp', 'live', true)
+check('relisting brings it back', queryListings(s, { type: 'good' }).some(p => p.id === 'p-lamp'))
+
+console.log(`\n${failures ? '\x1b[31m' : '\x1b[32m'}${checks - failures}/${checks} checks passed\x1b[0m\n`)
+process.exit(failures ? 1 : 0)

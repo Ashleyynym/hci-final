@@ -1,0 +1,84 @@
+import { useState } from 'react'
+import { back } from '../router'
+import { rating, useActions, useStore } from '../store'
+import { Avatar, useToast } from '../ui'
+
+const AVATARS = ['💅', '🛠️', '📘', '📷', '🧃', '🎨', '🧢', '🌻', '🐢', '🎧', '🍜', '🏀']
+
+export default function Settings() {
+  const { state, me, reset } = useStore()
+  const actions = useActions()
+  const toast = useToast()
+  const [name, setName] = useState(me.name)
+  const [campus, setCampus] = useState(me.campus)
+  const [homeArea, setHomeArea] = useState(me.homeArea)
+  const [bio, setBio] = useState(me.bio)
+  const [instagram, setInstagram] = useState(me.instagram || '')
+  const [avatar, setAvatar] = useState(me.avatar)
+
+  const save = () => {
+    actions.saveProfile({ name, campus, homeArea, bio, instagram: instagram.trim() || undefined, avatar })
+    toast('Profile saved')
+  }
+
+  return (
+    <>
+      <div className="topbar">
+        <button className="iconbtn" onClick={back} aria-label="Back">‹</button>
+        <h1>Settings</h1>
+      </div>
+
+      <div className="section-title" style={{ marginTop: 4 }}>Edit profile</div>
+      <div className="field">
+        <div className="fieldlabel">Avatar</div>
+        <div className="chips">
+          {AVATARS.map(a => (
+            <button key={a} className={`chip lg selectable ${avatar === a ? 'selected' : ''}`} onClick={() => setAvatar(a)}>
+              <span style={{ fontSize: 17 }}>{a}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="field"><label htmlFor="s-name">Name</label><input id="s-name" type="text" value={name} onChange={e => setName(e.target.value)} /></div>
+      <div className="field"><label htmlFor="s-campus">Campus</label><input id="s-campus" type="text" value={campus} onChange={e => setCampus(e.target.value)} /></div>
+      <div className="field"><label htmlFor="s-area">Usual pickup area</label><input id="s-area" type="text" value={homeArea} onChange={e => setHomeArea(e.target.value)} />
+        <div className="hint">Used when you autofill a listing.</div></div>
+      <div className="field"><label htmlFor="s-bio">Bio</label><textarea id="s-bio" value={bio} onChange={e => setBio(e.target.value)} /></div>
+      <div className="field"><label htmlFor="s-ig">Instagram (optional)</label><input id="s-ig" type="text" value={instagram} onChange={e => setInstagram(e.target.value)} placeholder="yourhandle" /></div>
+      <button className="btn primary block" onClick={save}>Save profile</button>
+
+      <div className="divider" />
+
+      <div className="section-title" style={{ marginTop: 0 }}>Switch account</div>
+      <div className="tiny muted" style={{ marginBottom: 10 }}>
+        This demo carries every student&apos;s data, so you can sign in as the other side of a trade and answer yourself.
+      </div>
+      {state.students.map(s => (
+        <button
+          key={s.id}
+          className="card row"
+          style={{ width: '100%', textAlign: 'left', borderColor: s.id === me.id ? 'var(--accent)' : undefined }}
+          onClick={() => { actions.switchUser(s.id); toast(`Now viewing as ${s.name}`) }}
+        >
+          <Avatar student={s} />
+          <div style={{ flex: 1 }}>
+            <div className="strong">{s.name}</div>
+            <div className="tiny muted">{s.campus} · ★ {rating(s).toFixed(1)} · {s.successfulTrades} trades</div>
+          </div>
+          {s.id === me.id && <span className="chip accent">Signed in</span>}
+        </button>
+      ))}
+
+      <div className="divider" />
+
+      <div className="section-title" style={{ marginTop: 0 }}>Demo data</div>
+      <div className="tiny muted" style={{ marginBottom: 10 }}>
+        Everything you do is saved in this browser. Reset puts the sample students, posts and conversations back.
+      </div>
+      <button className="btn danger block" onClick={() => {
+        if (confirm('Reset all data back to the sample content?')) { reset(); toast('Data reset') }
+      }}>Reset demo data</button>
+      <div style={{ height: 24 }} />
+    </>
+  )
+}

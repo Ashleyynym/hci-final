@@ -1,0 +1,133 @@
+import { useMemo, useState } from 'react'
+import { back, navigate } from '../router'
+import { useActions, useMyData, useStore } from '../store'
+import type { Post } from '../types'
+import { Empty, Sheet, Thumb, deadlineLabel, useToast } from '../ui'
+
+export function FavoritesView() {
+  const { state } = useStore()
+  const data = useMyData()
+  const actions = useActions()
+  const toast = useToast()
+  const [newGroup, setNewGroup] = useState(false)
+  const [groupName, setGroupName] = useState('')
+  const [moving, setMoving] = useState<Post | null>(null)
+  const [groupMenu, setGroupMenu] = useState<string | null>(null)
+
+  const savedPosts = useMemo(() => {
+    return data.saved
+      .map(s => ({ saved: s, post: state.posts.find(p => p.id === s.postId) }))
+      .filter((x): x is { saved: typeof x.saved; post: Post } => !!x.post)
+  }, [data.saved, state.posts])
+
+  const groups = [...data.groups, { id: '__ungrouped', name: 'Ungrouped' }]
+
+  const createGroup = () => {
+    const n = groupName.trim()
+    if (!n) return
+    actions.addGroup(n)
+    setGroupName('')
+    setNewGroup(false)
+    toast(`Created “${n}”`)
+  }
+
+  if (savedPosts.length === 0 && data.groups.length === 0) {
+    return <Empty icon="🤍" title="Nothing saved yet" note="Tap the heart on any listing or request to save it here." />
+  }
+
+  return (
+    <>
+      <div className="between" style={{ marginBottom: 10 }}>
+        <span className="tiny muted">{savedPosts.length} saved</span>
+        <button className="btn sm" onClick={() => setNewGroup(true)}>+ New group</button>
+      </div>
+
+      {groups.map(g => {
+        const items = savedPosts.filter(x => (g.id === '__ungrouped' ? !x.saved.groupId : x.saved.groupId === g.id))
+        if (items.length === 0 && g.id === '__ungrouped') return null
+        return (
+          <div key={g.id} style={{ marginBottom: 18 }}>
+            <div className="between" style={{ marginBottom: 6 }}>
+              <div className="strong">📁 {g.name} <span className="tiny muted">({items.length})</span></div>
+              {g.id !== '__ungrouped' && (
+                <button className="iconbtn" aria-label={`Options for ${g.name}`} onClick={() => setGroupMenu(g.id)}>⋯</button>
+              )}
+            </div>
+            {items.length === 0 && <div className="tiny muted" style={{ paddingBottom: 6 }}>Empty — move something here.</div>}
+            {items.map(({ post }) => (
+              <div key={post.id} className="card row">
+                <button className="row" style={{ flex: 1, textAlign: 'left', minWidth: 0 }} onClick={() => navigate(`/p/${post.id}`)}>
+                  <Thumb post={post} size="xs" />
+                  <div style={{ minWidth: 0 }}>
+                    <div className="strong" style={{ fontSize: 14.5 }}>{post.title}</div>
+                    <div className="tiny muted">
+                      {post.kind === 'request'
+                        ? `Request · ${post.neededBy ? deadlineLabel(post.neededBy) : 'No deadline'}`
+                        : `${post.type === 'good' ? 'Good' : 'Service'} · ${post.condition || (post.frequency === 'recurring' ? 'Recurring' : 'One-time')}`}
+                    </div>
+                  </div>
+                </button>
+                <button className="iconbtn" aria-label={`Options for ${post.title}`} onClick={() => setMoving(post)}>⋯</button>
+              </div>
+            ))}
+          </div>
+        )
+      })}
+
+      <Sheet open={newGroup} onClose={() => setNewGroup(false)} title="New group">
+        <div className="row">
+          <input type="text" value={groupName} onChange={e => setGroupName(e.target.value)} placeholder="Group name" aria-label="Group name"
+            onKeyDown={e => { if (e.key === 'Enter') createGroup() }} />
+          <button className="btn primary sm" onClick={createGroup} disabled={!groupName.trim()}>Create</button>
+        </div>
+        <div style={{ height: 12 }} />
+      </Sheet>
+
+      <Sheet open={!!moving} onClose={() => setMoving(null)} title={moving?.title}>
+        <div className="label" style={{ marginBottom: 4 }}>Move to group</div>
+        <div className="sheet-list">
+          {data.groups.map(g => (
+            <button key={g.id} className="item" onClick={() => { actions.moveSaved(moving!.id, g.id); setMoving(null); toast(`Moved to ${g.name}`) }}>
+              📁 {g.name}
+            </button>
+          ))}
+          <button className="item" onClick={() => { actions.moveSaved(moving!.id, null); setMoving(null); toast('Moved to Ungrouped') }}>
+            📂 Ungrouped
+          </button>
+          <button className="item" onClick={() => { setMoving(null); setNewGroup(true) }}>➕ New group…</button>
+          <button className="item" style={{ color: 'var(--warn)' }}
+            onClick={() => { actions.removeSaved(moving!.id); setMoving(null); toast('Removed from favorites') }}>
+            🗑 Remove from favorites
+          </button>
+        </div>
+      </Sheet>
+
+      <Sheet open={!!groupMenu} onClose={() => setGroupMenu(null)} title="Group">
+        <div className="sheet-list">
+          <button className="item" onClick={() => {
+            const name = prompt('Rename group', data.groups.find(g => g.id === groupMenu)?.name || '')
+            if (name?.trim()) actions.renameGroup(groupMenu!, name.trim())
+            setGroupMenu(null)
+          }}>✏️ Rename group</button>
+          <button className="item" style={{ color: 'var(--warn)' }} onClick={() => {
+            actions.deleteGroup(groupMenu!)
+            setGroupMenu(null)
+            toast('Group deleted — saves moved to Ungrouped')
+          }}>🗑 Delete group</button>
+        </div>
+      </Sheet>
+    </>
+  )
+}
+
+export default function Favorites() {
+  return (
+    <>
+      <div className="topbar">
+        <button className="iconbtn" onClick={back} aria-label="Back">‹</button>
+        <h1>Favorites</h1>
+      </div>
+      <FavoritesView />
+    </>
+  )
+}

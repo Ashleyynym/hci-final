@@ -1,0 +1,246 @@
+import React, { createContext, useContext, useEffect, useState } from 'react'
+import { daysUntil } from './logic'
+import type { Post, Student } from './types'
+
+export { daysUntil }
+
+/* ---------------- formatting ---------------- */
+
+export function relTime(iso: string) {
+  const diff = Date.now() - new Date(iso).getTime()
+  const m = Math.round(diff / 6e4)
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m}m ago`
+  const h = Math.round(m / 60)
+  if (h < 24) return `${h}h ago`
+  const d = Math.round(h / 24)
+  if (d < 7) return `${d}d ago`
+  const w = Math.round(d / 7)
+  if (w < 5) return `${w}w ago`
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+export function fmtDate(d: string) {
+  if (!d) return ''
+  const dt = new Date(d + (d.length === 10 ? 'T12:00:00' : ''))
+  return dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+export function fmtDateLong(d: string) {
+  if (!d) return ''
+  const dt = new Date(d + (d.length === 10 ? 'T12:00:00' : ''))
+  return dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+}
+
+export function fmtTime(t: string) {
+  if (!t) return ''
+  const [h, m] = t.split(':').map(Number)
+  const ampm = h >= 12 ? 'PM' : 'AM'
+  const hh = h % 12 === 0 ? 12 : h % 12
+  return `${hh}:${String(m).padStart(2, '0')} ${ampm}`
+}
+
+
+
+export function deadlineLabel(d: string) {
+  const n = daysUntil(d)
+  if (n < 0) return `Past due ${fmtDate(d)}`
+  if (n === 0) return 'Needed today'
+  if (n === 1) return 'Needed tomorrow'
+  return `Needed by ${fmtDate(d)}`
+}
+
+/* ---------------- primitives ---------------- */
+
+export function Thumb({ post, size = '' }: { post: Post; size?: 'sm' | 'xs' | 'hero' | '' }) {
+  const img = post.images?.[0]
+  const cls = `thumb-img ${size}`.trim()
+  if (img && img.startsWith('data:')) return <img className={cls} src={img} alt={post.title} />
+  return <div className={cls} aria-hidden>{img || (post.type === 'service' ? '🛎️' : '📦')}</div>
+}
+
+export function Avatar({ student, size = '' }: { student?: Student; size?: 'sm' | 'lg' | '' }) {
+  return (
+    <div className={`avatar ${size}`.trim()} style={{ background: student?.color || '#e7e4dd' }} aria-hidden>
+      {student?.avatar || '🙂'}
+    </div>
+  )
+}
+
+export function Heart({ on, onClick, label, inline }: {
+  on: boolean
+  onClick: (e: React.MouseEvent) => void
+  label?: string
+  inline?: boolean
+}) {
+  return (
+    <button
+      className={`heart${inline ? ' inline' : ''}`}
+      aria-label={label || (on ? 'Remove from favorites' : 'Save to favorites')}
+      aria-pressed={on}
+      onClick={e => { e.stopPropagation(); e.preventDefault(); onClick(e) }}
+    >
+      {on ? '❤️' : '🤍'}
+    </button>
+  )
+}
+
+export function Segment<T extends string>({ value, onChange, options }: {
+  value: T
+  onChange: (v: T) => void
+  options: { value: T; label: string }[]
+}) {
+  return (
+    <div className="segment" role="group">
+      {options.map(o => (
+        <button key={o.value} aria-pressed={value === o.value} onClick={() => onChange(o.value)}>{o.label}</button>
+      ))}
+    </div>
+  )
+}
+
+export function UnderlineTabs<T extends string>({ value, onChange, options }: {
+  value: T
+  onChange: (v: T) => void
+  options: { value: T; label: string }[]
+}) {
+  return (
+    <div className="underline-tabs" role="tablist">
+      {options.map(o => (
+        <button key={o.value} role="tab" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>{o.label}</button>
+      ))}
+    </div>
+  )
+}
+
+export function SelectPill({ value, onChange, options, placeholder }: {
+  value: string
+  onChange: (v: string) => void
+  options: string[]
+  placeholder: string
+}) {
+  return (
+    <div className={`selectpill ${value ? 'active' : ''}`}>
+      <select value={value} aria-label={placeholder} onChange={e => onChange(e.target.value)}>
+        <option value="">{placeholder}</option>
+        {options.map(o => <option key={o} value={o}>{o}</option>)}
+      </select>
+    </div>
+  )
+}
+
+export function Stars({ value, size = 14 }: { value: number; size?: number }) {
+  return <span style={{ fontSize: size, color: '#e5a53d' }} aria-label={`${value.toFixed(1)} stars`}>★</span>
+}
+
+export function StarPicker({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  return (
+    <div className="stars">
+      {[1, 2, 3, 4, 5].map(n => (
+        <button key={n} className={n <= value ? 'on' : ''} aria-label={`${n} star${n > 1 ? 's' : ''}`} onClick={() => onChange(n)}>★</button>
+      ))}
+    </div>
+  )
+}
+
+export function Empty({ icon, title, note }: { icon: string; title: string; note?: string }) {
+  return (
+    <div className="empty">
+      <span className="big" aria-hidden>{icon}</span>
+      <div className="strong" style={{ color: 'var(--ink-2)' }}>{title}</div>
+      {note && <div className="tiny" style={{ marginTop: 4 }}>{note}</div>}
+    </div>
+  )
+}
+
+export function Sheet({ open, onClose, title, children }: {
+  open: boolean
+  onClose: () => void
+  title?: string
+  children: React.ReactNode
+}) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+  if (!open) return null
+  return (
+    <div className="sheet-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label={title}>
+      <div className="sheet" onClick={e => e.stopPropagation()}>
+        <div className="handle" />
+        {title && <h2>{title}</h2>}
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- toast ---------------- */
+
+const ToastCtx = createContext<(msg: string) => void>(() => {})
+export const useToast = () => useContext(ToastCtx)
+
+export function ToastHost({ children }: { children: React.ReactNode }) {
+  const [msg, setMsg] = useState<string | null>(null)
+  useEffect(() => {
+    if (!msg) return
+    const t = setTimeout(() => setMsg(null), 2400)
+    return () => clearTimeout(t)
+  }, [msg])
+  return (
+    <ToastCtx.Provider value={setMsg}>
+      {children}
+      {msg && <div className="toast" role="status">{msg}</div>}
+    </ToastCtx.Provider>
+  )
+}
+
+/* ---------------- chip editor ---------------- */
+
+export function ChipEditor({ value, onChange, suggestions, placeholder }: {
+  value: string[]
+  onChange: (v: string[]) => void
+  suggestions?: string[]
+  placeholder?: string
+}) {
+  const [draft, setDraft] = useState('')
+  const add = (t: string) => {
+    const v = t.trim()
+    if (!v || value.includes(v)) return
+    onChange([...value, v])
+    setDraft('')
+  }
+  const unused = (suggestions || []).filter(s => !value.includes(s)).slice(0, 7)
+  return (
+    <div>
+      <div className="chips" style={{ marginBottom: 8 }}>
+        {value.map(v => (
+          <span key={v} className="chip accent">
+            {v}
+            <button aria-label={`Remove ${v}`} onClick={() => onChange(value.filter(x => x !== v))} style={{ fontWeight: 800 }}>×</button>
+          </span>
+        ))}
+        {value.length === 0 && <span className="tiny muted">Nothing added yet</span>}
+      </div>
+      <div className="row">
+        <input
+          type="text"
+          value={draft}
+          placeholder={placeholder || 'Add an option'}
+          onChange={e => setDraft(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(draft) } }}
+        />
+        <button className="btn sm" onClick={() => add(draft)} disabled={!draft.trim()}>Add</button>
+      </div>
+      {unused.length > 0 && (
+        <div className="chips" style={{ marginTop: 8 }}>
+          {unused.map(s => (
+            <button key={s} className="chip selectable" onClick={() => add(s)}>+ {s}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
