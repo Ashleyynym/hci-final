@@ -80,10 +80,46 @@ export function Thumb({ post, size = '' }: { post: Post; size?: 'sm' | 'xs' | 'h
   return <div className={cls} aria-hidden><Icon name={post.type === 'service' ? 'scissors' : 'box'} /></div>
 }
 
+export async function imageFileToDataUrl(file: File): Promise<string> {
+  const raw = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result)
+      else reject(new Error('The image could not be read.'))
+    }
+    reader.onerror = () => reject(reader.error || new Error('The image could not be read.'))
+    reader.readAsDataURL(file)
+  })
+
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => {
+      const max = 520
+      const scale = Math.min(1, max / Math.max(image.width, image.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(image.width * scale)
+      canvas.height = Math.round(image.height * scale)
+      const context = canvas.getContext('2d')
+      if (!context) {
+        reject(new Error('Image processing is unavailable.'))
+        return
+      }
+      context.fillStyle = '#fff'
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+      resolve(canvas.toDataURL('image/jpeg', 0.72))
+    }
+    image.onerror = () => reject(new Error('The image format is not supported.'))
+    image.src = raw
+  })
+}
+
 export function Avatar({ student, size = '' }: { student?: Student; size?: 'sm' | 'lg' | '' }) {
   return (
     <div className={`avatar ${size}`.trim()} style={{ background: student?.color || '#e7e4dd' }} aria-hidden>
-      {initials(student?.name)}
+      {student?.avatarImage
+        ? <img src={student.avatarImage} alt="" />
+        : initials(student?.name)}
     </div>
   )
 }

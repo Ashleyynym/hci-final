@@ -23,7 +23,7 @@ function MigrationProbe() {
 }
 
 const ROUTES = [
-  '/listings', '/requests', '/compose', '/compose?kind=request&type=service', '/compose?edit=p-gel',
+  '/listings', '/requests', '/compose', '/compose?kind=request&type=service', '/compose?edit=p-gel', '/compose?edit=r-chair-amber',
   '/inbox', '/profile', '/profile?tab=requests', '/profile?tab=liked',
   '/favorites', '/trades', '/settings',
   '/p/p-lamp', '/p/p-gel', '/p/p-gradphotos', '/p/r-chair-amber', '/p/r-tripod-leo', '/p/does-not-exist',
@@ -109,6 +109,10 @@ for (const route of ROUTES) {
     if (route === '/profile' && (
       html.includes('Not verified') ||
       !html.includes('class="avatar lg"') ||
+      !html.includes('Change profile picture') ||
+      !html.includes('profile-offers-button') ||
+      !html.includes('profile-stats-sticky') ||
+      !html.includes('profile-tabs-sticky') ||
       !html.includes('Class of 2028') ||
       !html.includes('Nails and campus swaps') ||
       html.includes("UVA '28") ||
@@ -121,11 +125,30 @@ for (const route of ROUTES) {
     )) {
       throw new Error('legacy profiles should migrate, and profile tabs should keep plain labels visible')
     }
+    if (route === '/profile?tab=requests' && !html.includes('reply-count-button')) {
+      throw new Error('request replies should be actionable from the profile')
+    }
+    if (route === '/settings' && !html.includes('Choose picture')) {
+      throw new Error('settings should allow a profile picture to be selected')
+    }
+    if (route === '/compose?kind=request&type=service' &&
+      (!html.includes('Choose from your live listings') || !html.includes('Desk lamp') || !html.includes('Gel manicures'))) {
+      throw new Error('request exchange suggestions should come from existing live listings')
+    }
+    if (route === '/compose?edit=r-chair-amber' &&
+      (!html.includes('Choose from your live listings') || !html.includes('Desk lamp') || !html.includes('Gel manicures'))) {
+      throw new Error('editing a request should retain its existing offers and show live listing suggestions')
+    }
     if (route === '/profile' &&
       html.indexOf('<h1>Amber S.</h1>') < html.indexOf('class="avatar lg"')) {
       throw new Error('the own profile should center its avatar above the name')
     }
-    if (route === '/u/max' && (!html.includes('Not verified') || html.includes("UVA '27"))) {
+    if (route === '/u/max' && (
+      !html.includes('Not verified') ||
+      !html.includes('profile-public-stats-sticky') ||
+      !html.includes('public-profile-tabs-sticky') ||
+      html.includes("UVA '27")
+    )) {
       throw new Error('public profiles should show verification status without campus metadata')
     }
     if (route === '/u/leo' && (
@@ -149,6 +172,9 @@ for (const route of ROUTES) {
     }
     if (route === '/c/c-leo' && !html.includes('thread-user-button')) {
       throw new Error('the conversation header should center a clickable profile name')
+    }
+    if (route === '/c/c-max' && !html.includes('proposal-toggle')) {
+      throw new Error('trade proposals should have a collapse control')
     }
     if (route === '/c/c-leo' && !html.includes('btn sm thread-offer-button')) {
       throw new Error('the make-offer action should use its distinct raised style')

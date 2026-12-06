@@ -8,7 +8,8 @@ export type Student = {
   major: string
   bio: string
   instagram?: string
-  avatar: string // emoji
+  avatar: string // legacy emoji avatar
+  avatarImage?: string
   color: string
   successfulTrades: number
   ratingSum: number
@@ -105,6 +106,14 @@ export type Conversation = {
   createdAt: string
 }
 
+export type ConversationReport = {
+  id: ID
+  conversationId: ID
+  reporterId: ID
+  reason: 'spam' | 'harassment' | 'inappropriate' | 'other'
+  createdAt: string
+}
+
 export type UserData = {
   saved: SavedPost[]
   groups: FavGroup[]
@@ -116,5 +125,6 @@ export type AppState = {
   students: Student[]
   posts: Post[]
   conversations: Conversation[]
+  reports?: ConversationReport[]
   userData: Record<ID, UserData>
 }

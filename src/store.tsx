@@ -121,23 +121,29 @@ export function useActions() {
   return useMemo(() => ({
     switchUser: (id: ID) => update(d => L.switchUser(d, id)),
     saveProfile: (patch: Partial<Student>) => update(d => L.saveProfile(d, patch)),
+    reportConversation: (conversationId: ID, reason: 'spam' | 'harassment' | 'inappropriate' | 'other') => update(d =>
+      L.reportConversation(d, { id: uid('report'), conversationId, reporterId: d.currentUserId, reason, createdAt: new Date().toISOString() })),
 
     createPost(
       post: Omit<Post, 'id' | 'ownerId' | 'createdAt'>,
       autoRequests: Omit<Post, 'id' | 'ownerId' | 'createdAt'>[] = [],
+      autoListings: Omit<Post, 'id' | 'ownerId' | 'createdAt'>[] = [],
     ): ID {
       const id = uid(post.kind === 'request' ? 'r' : 'p')
       const generated = autoRequests.map(request => ({ id: uid('r'), post: request }))
-      update(d => L.createPost(d, post, id, generated))
+      const generatedListings = autoListings.map(listing => ({ id: uid('p'), post: listing }))
+      update(d => L.createPost(d, post, id, generated, generatedListings))
       return id
     },
     updatePost: (
       id: ID,
       patch: Partial<Post>,
       autoRequests: Omit<Post, 'id' | 'ownerId' | 'createdAt'>[] = [],
+      autoListings: Omit<Post, 'id' | 'ownerId' | 'createdAt'>[] = [],
     ) => {
       const generated = autoRequests.map(request => ({ id: uid('r'), post: request }))
-      update(d => L.updatePost(d, id, patch, generated))
+      const generatedListings = autoListings.map(listing => ({ id: uid('p'), post: listing }))
+      update(d => L.updatePost(d, id, patch, generated, generatedListings))
     },
     endListing: (id: ID) => update(d => L.setStatus(d, id, 'ended')),
     relist: (id: ID) => update(d => L.setStatus(d, id, 'live', true)),

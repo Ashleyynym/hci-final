@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../icons'
 import { back, navigate } from '../router'
-import { COMMON_TRADE_OPTIONS, CONDITION_DESCRIPTIONS, CONDITIONS, GOOD_CATEGORIES, SERVICE_CATEGORIES } from '../seed'
+import { CONDITION_DESCRIPTIONS, CONDITIONS, GOOD_CATEGORIES, SERVICE_CATEGORIES } from '../seed'
 import { useActions, useStore } from '../store'
 import type { AcceptKind, Condition, Frequency, ItemType, Post, PostKind } from '../types'
 import { ChipEditor, Segment, Sheet, Thumb, cleanRequestTitle, useToast } from '../ui'
@@ -89,6 +89,9 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
   const myOpenRequestTitles = [...new Set(openRequests
     .filter(p => acceptKind === 'both' || p.type === (acceptKind === 'goods' ? 'good' : 'service'))
     .map(p => cleanRequestTitle(p.title)))]
+  const myLiveListingTitles = [...new Set(state.posts
+    .filter(p => p.ownerId === me.id && p.kind === 'listing' && p.status === 'live')
+    .map(p => p.title))]
 
   const errors = useMemo(() => {
     const e: string[] = []
@@ -338,10 +341,13 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
         {isListing && myOpenRequestTitles.length === 0 && (
           <div className="hint" style={{ marginBottom: 8 }}>Create a request first, or add another option below.</div>
         )}
+        {!isListing && myLiveListingTitles.length > 0 && (
+          <div className="hint" style={{ marginBottom: 8 }}>Choose from your live listings, or add another option below:</div>
+        )}
         <ChipEditor
           value={tradeOptions}
           onChange={setTradeOptions}
-          suggestions={isListing ? myOpenRequestTitles : COMMON_TRADE_OPTIONS}
+          suggestions={isListing ? myOpenRequestTitles : myLiveListingTitles}
           placeholder={kind === 'request' ? 'e.g. Textbooks' : 'Add another thing'}
         />
         {isListing && customTradeOptions.length > 0 && (
@@ -390,7 +396,6 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
             Invite people to suggest a different swap.
           </span>
         </span>
-        <span className={`chip ${openToOther ? 'accent' : ''}`}>{openToOther ? 'On' : 'Optional'}</span>
       </label>
 
       {errors.length > 0 && (

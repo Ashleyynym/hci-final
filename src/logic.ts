@@ -4,7 +4,7 @@
  * verification script in scripts/ drives the same functions headlessly, so what
  * gets tested is exactly what the screens run.
  */
-import type { AppState, Conversation, ID, Post, Student, TradeItem, UserData } from './types'
+import type { AppState, Conversation, ConversationReport, ID, Post, Student, TradeItem, UserData } from './types'
 
 export const uid = (prefix = 'x') => `${prefix}-${Math.random().toString(36).slice(2, 9)}`
 export const nowISO = () => new Date().toISOString()
@@ -143,11 +143,19 @@ export const L = {
     if (s) Object.assign(s, patch)
   },
 
+  reportConversation(d: AppState, report: ConversationReport) {
+    const conversation = d.conversations.find(c =>
+      c.id === report.conversationId && c.participants.includes(d.currentUserId))
+    if (!conversation) throw new Error('Cannot report a conversation you do not participate in.')
+    ;(d.reports ||= []).push(report)
+  },
+
   createPost(
     d: AppState,
     post: Omit<Post, 'id' | 'ownerId' | 'createdAt'>,
     id: ID,
     autoRequests: { id: ID; post: Omit<Post, 'id' | 'ownerId' | 'createdAt'> }[] = [],
+    autoListings: { id: ID; post: Omit<Post, 'id' | 'ownerId' | 'createdAt'> }[] = [],
   ) {
     const now = nowISO()
     const listing = post.kind === 'listing' && post.type === 'good'
@@ -161,6 +169,18 @@ export const L = {
         p.title.trim().replace(/^looking\s+for\s+/i, '').toLocaleLowerCase() === title)
       if (!alreadyOpen) created.push({ ...request.post, id: request.id, ownerId: d.currentUserId, createdAt: now } as Post)
     }
+    for (const listing of autoListings) {
+      const title = listing.post.title.trim().toLocaleLowerCase()
+      const alreadyLive = d.posts.some(p =>
+        p.ownerId === d.currentUserId && p.kind === 'listing' && p.status === 'live' &&
+        p.title.trim().toLocaleLowerCase() === title)
+      if (!alreadyLive) {
+        const normalizedListing = listing.post.type === 'good'
+          ? { ...listing.post, frequency: 'one-time' as const }
+          : listing.post
+        created.push({ ...normalizedListing, id: listing.id, ownerId: d.currentUserId, createdAt: now } as Post)
+      }
+    }
     d.posts.unshift(...created)
   },
 
@@ -169,6 +189,7 @@ export const L = {
     id: ID,
     patch: Partial<Post>,
     autoRequests: { id: ID; post: Omit<Post, 'id' | 'ownerId' | 'createdAt'> }[] = [],
+    autoListings: { id: ID; post: Omit<Post, 'id' | 'ownerId' | 'createdAt'> }[] = [],
   ) {
     const p = d.posts.find(x => x.id === id)
     if (p) {
@@ -186,6 +207,18 @@ export const L = {
         x.title.trim().replace(/^looking\s+for\s+/i, '').toLocaleLowerCase() === title)
       if (!alreadyOpen) {
         d.posts.unshift({ ...request.post, id: request.id, ownerId: d.currentUserId, createdAt: now } as Post)
+      }
+    }
+    for (const listing of autoListings) {
+      const title = listing.post.title.trim().toLocaleLowerCase()
+      const alreadyLive = d.posts.some(x =>
+        x.ownerId === d.currentUserId && x.kind === 'listing' && x.status === 'live' &&
+        x.title.trim().toLocaleLowerCase() === title)
+      if (!alreadyLive) {
+        const normalizedListing = listing.post.type === 'good'
+          ? { ...listing.post, frequency: 'one-time' as const }
+          : listing.post
+        d.posts.unshift({ ...normalizedListing, id: listing.id, ownerId: d.currentUserId, createdAt: now } as Post)
       }
     }
   },

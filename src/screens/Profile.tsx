@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon, StarRow } from '../icons'
 import { ListingCard, RequestCard, ServiceRowCard } from '../components'
 import { back, navigate, withReturnTo } from '../router'
 import { otherParty, rating, useActions, useStore } from '../store'
-import type { ItemType, Student } from '../types'
+import type { ItemType, Post, Student, TradeItem } from '../types'
 import {
-  Avatar, Empty, Segment, Sheet, Thumb, UnderlineTabs, deadlineLabel, fmtDateLong, fmtTime, relTime, requestTitle, useToast,
+  Avatar, Empty, Segment, Sheet, Thumb, UnderlineTabs, deadlineLabel, fmtDateLong, fmtTime, imageFileToDataUrl, relTime, requestTitle, useToast,
 } from '../ui'
 import { FavoritesView } from './Favorites'
 
@@ -63,27 +63,44 @@ export default function Profile({ tab: initialTab }: { tab?: string }) {
   const [classYear, setClassYear] = useState(me.classYear)
   const [major, setMajor] = useState(me.major)
   const [bio, setBio] = useState(me.bio)
+  const avatarInput = useRef<HTMLInputElement>(null)
   useEffect(() => {
     setClassYear(me.classYear)
     setMajor(me.major)
     setBio(me.bio)
   }, [me.id, me.classYear, me.major, me.bio])
 
+  const changeProfilePicture = async (file?: File) => {
+    if (!file) return
+    try {
+      actions.saveProfile({ avatarImage: await imageFileToDataUrl(file) })
+      toast('Profile picture updated')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not load that picture. Try another image.')
+    }
+    if (avatarInput.current) avatarInput.current.value = ''
+  }
+
   return (
     <>
       <div className="topbar profile-head">
         <div className="profile-id">
-          <Avatar student={me} size="lg" />
+          <button className="profile-avatar-button" aria-label="Change profile picture" onClick={() => avatarInput.current?.click()}>
+            <Avatar student={me} size="lg" />
+            <span className="profile-avatar-edit"><Icon name="camera" /></span>
+          </button>
           <h1>{me.name}</h1>
         </div>
         <button className="iconbtn profile-gear" aria-label="Settings" onClick={() => navigate('/settings')}><Icon name="settings" /></button>
       </div>
+      <input ref={avatarInput} type="file" accept="image/*" aria-label="Choose profile picture" hidden
+        onChange={e => { void changeProfilePicture(e.target.files?.[0]) }} />
 
       <div style={{ textAlign: 'center' }}>
         {me.instagram
           ? (
-            <a className="linkbtn" href={`https://instagram.com/${me.instagram}`} target="_blank" rel="noreferrer">
-              Instagram @{me.instagram} <Icon name="arrowRight" />
+            <a className="linkbtn instagram-link" href={`https://instagram.com/${me.instagram}`} target="_blank" rel="noreferrer">
+              <Icon name="instagram" /> {me.instagram}
             </a>
           )
           : <button className="linkbtn tiny" onClick={() => navigate('/settings')}>Add your Instagram <Icon name="arrowRight" /></button>}
@@ -124,27 +141,30 @@ export default function Profile({ tab: initialTab }: { tab?: string }) {
             </div>}
           {!editingDetails && <p className="tiny muted" style={{ margin: '5px 0 0' }}>{me.bio || 'Add a short bio to your profile.'}</p>}
         </div>
-        <div className="statline">
-          <span><span className="strong">{me.successfulTrades}</span> successful trades</span>
-          <span className="statdivider" />
-          <button className="linkbtn tiny" aria-label={`View ${me.ratingCount} reviews`} onClick={() => setReviewsOpen(true)}>
-            <Icon name="star" fill /> <span className="strong">{rating(me).toFixed(1)}</span> rating
-          </button>
-        </div>
       </div>
 
-      <div className="profile-tabs" role="tablist" aria-label="Profile posts">
-        {([
-          { value: 'listings', title: 'Listings', icon: 'layers' },
-          { value: 'requests', title: 'Requests', icon: 'help' },
-          { value: 'liked', title: 'Likes', icon: 'heart' },
-        ] as const).map(item => (
-          <button key={item.value} className="profile-tab" role="tab" aria-label={item.title}
-            aria-selected={tab === item.value} aria-pressed={tab === item.value} onClick={() => setTab(item.value)}>
-            <Icon name={item.icon} />
-            <span className="tiny strong">{item.title}</span>
-          </button>
-        ))}
+      <div className="statline profile-stats-sticky">
+        <button className="linkbtn profile-rating" aria-label={`View ${me.ratingCount} reviews`} onClick={() => setReviewsOpen(true)}>
+          <Icon name="star" fill /> <span className="strong">{rating(me).toFixed(1)}</span>
+        </button>
+        <span className="statdivider" />
+        <span><span className="strong">{me.successfulTrades}</span> successful trades</span>
+      </div>
+
+      <div className="profile-tabs-sticky">
+        <div className="profile-tabs" role="tablist" aria-label="Profile posts">
+          {([
+            { value: 'listings', title: 'Listings', icon: 'layers' },
+            { value: 'requests', title: 'Requests', icon: 'help' },
+            { value: 'liked', title: 'Likes', icon: 'heart' },
+          ] as const).map(item => (
+            <button key={item.value} className="profile-tab" role="tab" aria-label={item.title}
+              aria-selected={tab === item.value} aria-pressed={tab === item.value} onClick={() => setTab(item.value)}>
+              <Icon name={item.icon} />
+              <span className="tiny strong">{item.title}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {tab === 'listings' && <MyListings />}
@@ -163,10 +183,27 @@ function MyListings() {
   const toast = useToast()
   const [live, setLive] = useState<'live' | 'past'>('live')
   const [type, setType] = useState<ItemType>('good')
+  const [offersPost, setOffersPost] = useState<Post | null>(null)
 
   const list = state.posts.filter(p =>
     p.ownerId === state.currentUserId && p.kind === 'listing' && p.type === type &&
     (live === 'live' ? p.status === 'live' : p.status !== 'live'))
+
+  const offersFor = (postId: string) => state.conversations
+    .filter(c => c.postId === postId && c.participants.includes(state.currentUserId) &&
+      !c.trade.archiveReason && c.trade.status !== 'completed' &&
+      c.trade.proposal?.status === 'pending' && c.trade.proposal.by !== state.currentUserId)
+    .sort((a, b) => b.trade.proposal!.at.localeCompare(a.trade.proposal!.at))
+
+  const selectedOffers = offersPost ? offersFor(offersPost.id) : []
+
+  const offerThumb = (item?: TradeItem) => {
+    const post = item?.postId ? state.posts.find(candidate => candidate.id === item.postId) : undefined
+    if (post) return <Thumb key={item?.id} post={post} size="xs" />
+    return <div key={item?.id || 'empty'} className="thumb-img xs" aria-hidden>
+      <Icon name={item ? 'gift' : 'help'} />
+    </div>
+  }
 
   const tradeFor = (postId: string) => state.conversations.find(c =>
     c.trade.status === 'completed' && c.participants.includes(state.currentUserId) &&
@@ -207,6 +244,12 @@ function MyListings() {
                 <div className="body">
                   <div className="title">{p.title}</div>
                   <div className="meta">{p.condition}</div>
+                  <button className="btn sm profile-offers-button" onClick={e => {
+                    e.stopPropagation()
+                    setOffersPost(p)
+                  }} onKeyDown={e => e.stopPropagation()}>
+                    <Icon name="swap" /> {offersFor(p.id).length} {offersFor(p.id).length === 1 ? 'offer' : 'offers'}
+                  </button>
                 </div>
               </div>
             ))}
@@ -216,7 +259,16 @@ function MyListings() {
             </button>
           </div>
           : <>
-            {list.map(p => <ServiceRowCard key={p.id} post={p} returnTo="/profile" editable />)}
+            {list.map(p => (
+              <ServiceRowCard key={p.id} post={p} returnTo="/profile" editable footer={
+                <button className="btn sm profile-offers-button" onClick={e => {
+                  e.stopPropagation()
+                  setOffersPost(p)
+                }} onKeyDown={e => e.stopPropagation()}>
+                  <Icon name="swap" /> {offersFor(p.id).length} {offersFor(p.id).length === 1 ? 'offer' : 'offers'}
+                </button>
+              } />
+            ))}
             <button className="card row profile-service-add" onClick={() => navigate(`/compose?kind=listing&type=${type}`)}>
               <Icon name="plus" /> Add {single}
             </button>
@@ -268,6 +320,41 @@ function MyListings() {
             })}
         </>
       )}
+      <Sheet open={!!offersPost} onClose={() => setOffersPost(null)} title={`Offers for ${offersPost?.title || ''}`}>
+        {selectedOffers.length === 0
+            ? <Empty icon="swap" title="No offers yet" />
+            : <div className="sheet-list">
+              {selectedOffers.map(conversation => {
+                const proposal = conversation.trade.proposal!
+                const proposer = state.students.find(student => student.id === proposal.by)
+                const offered = proposal.offers[proposal.by] || []
+                const requested = proposal.offers[state.currentUserId] || []
+                return (
+                  <button key={conversation.id} className="item" onClick={() => {
+                    setOffersPost(null)
+                    navigate(`/c/${conversation.id}`)
+                  }}>
+                    <Avatar student={proposer} size="sm" />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="strong">{proposer?.name || 'Student'}</div>
+                      <div className="row" style={{ gap: 6, margin: '5px 0' }}>
+                        {offerThumb(offered[0])}
+                        <span className="muted" aria-label="for"><Icon name="swap" /></span>
+                        {offerThumb(requested[0])}
+                      </div>
+                      <div className="tiny muted" style={{ overflowWrap: 'anywhere' }}>
+                        {offered.map(item => item.label).join(', ') || 'Their offer'}
+                        {' for '}
+                        {requested.map(item => item.label).join(', ') || offersPost?.title}
+                      </div>
+                      <div className="tiny muted">{relTime(proposal.at)}</div>
+                    </div>
+                    <Icon name="chevronRight" />
+                  </button>
+                )
+              })}
+            </div>}
+      </Sheet>
     </>
   )
 }
@@ -280,12 +367,33 @@ function MyRequests() {
   const toast = useToast()
   const [status, setStatus] = useState<'open' | 'closed'>('open')
   const [type, setType] = useState<ItemType>('good')
+  const [repliesPost, setRepliesPost] = useState<Post | null>(null)
 
   const list = state.posts.filter(p =>
     p.ownerId === state.currentUserId && p.kind === 'request' && p.status === status && p.type === type)
 
-  const replies = (postId: string) =>
-    state.conversations.filter(c => c.postId === postId && c.participants.includes(state.currentUserId)).length
+  const repliesFor = (postId: string) =>
+    state.conversations.filter(c => {
+      if (c.postId !== postId || !c.participants.includes(state.currentUserId)) return false
+      const responderId = otherParty(c, state.currentUserId)
+      return c.messages.some(message => message.senderId === responderId) ||
+        c.trade.proposal?.by === responderId ||
+        c.trade.history.some(proposal => proposal.by === responderId)
+    }).sort((a, b) => {
+      const latestActivity = (conversation: typeof a) =>
+        conversation.messages[conversation.messages.length - 1]?.at || conversation.trade.proposal?.at || conversation.createdAt
+      return latestActivity(b).localeCompare(latestActivity(a))
+    })
+  const selectedReplies = repliesPost ? repliesFor(repliesPost.id) : []
+  const replyCountButton = (post: Post) => {
+    const count = repliesFor(post.id).length
+    return (
+      <button className="chip reply-count-button" aria-label={`View ${count} replies to ${requestTitle(post)}`}
+        onClick={() => setRepliesPost(post)}>
+        <Icon name="swap" /> {count} {count === 1 ? 'reply' : 'replies'}
+      </button>
+    )
+  }
 
   return (
     <>
@@ -319,7 +427,7 @@ function MyRequests() {
                   {p.neededBy
                     ? <span className="chip warn"><Icon name="calendar" /> {deadlineLabel(p.neededBy)}</span>
                     : <span className="chip ghost">No deadline</span>}
-                  <span className="chip"><Icon name="swap" /> {replies(p.id)} {replies(p.id) === 1 ? 'reply' : 'replies'}</span>
+                  {replyCountButton(p)}
                 </div>
                 <div className="tiny muted" style={{ overflowWrap: 'anywhere' }}>Can offer: {p.tradeOptions.join(', ') || '—'}</div>
                 {status === 'open'
@@ -343,7 +451,7 @@ function MyRequests() {
                 {p.neededBy
                   ? <span className="chip warn"><Icon name="calendar" /> {deadlineLabel(p.neededBy)}</span>
                   : <span className="chip ghost">No deadline</span>}
-                <span className="chip"><Icon name="swap" /> {replies(p.id)} {replies(p.id) === 1 ? 'reply' : 'replies'}</span>
+                {replyCountButton(p)}
               </div>
               <div className="tiny muted" style={{ marginBottom: 8 }}>Can offer: {p.tradeOptions.join(', ') || '—'}</div>
               {status === 'open'
@@ -356,6 +464,34 @@ function MyRequests() {
       <button className="btn block" style={{ marginTop: 8 }} onClick={() => navigate(`/compose?kind=request&type=${type}`)}>
         + New request
       </button>
+      <Sheet open={!!repliesPost} onClose={() => setRepliesPost(null)} title={`Replies to ${repliesPost ? requestTitle(repliesPost) : ''}`}>
+        {selectedReplies.length === 0
+          ? <Empty icon="chat" title="No replies yet" />
+          : <div className="sheet-list">
+            {selectedReplies.map(conversation => {
+              const replyFromId = otherParty(conversation, state.currentUserId)
+              const replyFrom = state.students.find(student => student.id === replyFromId)
+              const latestMessage = [...conversation.messages].reverse().find(message => message.senderId === replyFromId)
+              const responseText = latestMessage?.text ||
+                (conversation.trade.proposal?.by === replyFromId ? 'Sent a trade offer' : 'Trade offer')
+              const responseAt = latestMessage?.at || conversation.trade.proposal?.at || conversation.createdAt
+              return (
+                <button key={conversation.id} className="item" onClick={() => {
+                  setRepliesPost(null)
+                  navigate(`/c/${conversation.id}`)
+                }}>
+                  <Avatar student={replyFrom} size="sm" />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="strong">{replyFrom?.name || 'Student'}</div>
+                    <div className="tiny muted clamp2">{responseText}</div>
+                    <div className="tiny muted">{relTime(responseAt)}</div>
+                  </div>
+                  <Icon name="chevronRight" />
+                </button>
+              )
+            })}
+          </div>}
+      </Sheet>
     </>
   )
 }
@@ -463,7 +599,7 @@ export function PublicProfile({ userId }: { userId: string }) {
 
   return (
     <>
-      <div className="topbar">
+      <div className="topbar public-profile-head">
         <button className="iconbtn" onClick={back} aria-label="Back"><Icon name="back" /></button>
         <h1 style={{ fontSize: 17 }}>{student.name}</h1>
       </div>
@@ -473,38 +609,41 @@ export function PublicProfile({ userId }: { userId: string }) {
         <h2 style={{ margin: '8px 0 2px' }}>{student.name}</h2>
         <div style={{ marginBottom: 6 }}><VerificationStatus verified={student.verified} /></div>
         {student.instagram && (
-          <a className="tiny linkbtn" href={`https://instagram.com/${student.instagram}`} target="_blank" rel="noreferrer">
-            <Icon name="instagram" /> @{student.instagram}
+          <a className="tiny linkbtn instagram-link" href={`https://instagram.com/${student.instagram}`} target="_blank" rel="noreferrer">
+            <Icon name="instagram" /> {student.instagram}
           </a>
         )}
         <p className="muted" style={{ fontSize: 14 }}>
           {student.classYear ? `Class of ${student.classYear}` : 'Class year not added'} · {student.major || 'Major not added'}
         </p>
         <p className="muted" style={{ fontSize: 14 }}>{student.bio || 'No bio yet.'}</p>
-        <div className="statbar">
-          <div className="stat"><div className="n">{student.successfulTrades}</div><div className="l">Successful trades</div></div>
-          <div className="statdivider" />
-          <button className="stat linkbtn" aria-label={`View ${student.ratingCount} reviews`} onClick={() => setReviewsOpen(true)}>
-            <div className="n"><Icon name="star" fill /> {rating(student).toFixed(1)}</div><div className="l">Rating</div>
-          </button>
-        </div>
         <button className="btn sm primary" style={{ marginTop: 10 }} onClick={message} disabled={!live.length && !reqs.length}>
           Message {student.name.split(' ')[0]}
         </button>
       </div>
 
-      <div className="profile-tabs" role="tablist" aria-label={`${student.name}'s posts`}>
-        {([
-          { value: 'listings', title: 'Listings', icon: 'layers' },
-          { value: 'requests', title: 'Requests', icon: 'help' },
-          { value: 'likes', title: 'Likes', icon: 'heart' },
-        ] as const).map(item => (
-          <button key={item.value} className="profile-tab" role="tab" aria-label={item.title}
-            aria-selected={tab === item.value} aria-pressed={tab === item.value} onClick={() => setTab(item.value)}>
-            <Icon name={item.icon} />
-            <span className="tiny strong">{item.title}</span>
-          </button>
-        ))}
+      <div className="statbar profile-public-stats-sticky">
+        <button className="stat linkbtn profile-rating" aria-label={`View ${student.ratingCount} reviews`} onClick={() => setReviewsOpen(true)}>
+          <div className="n"><Icon name="star" fill /> {rating(student).toFixed(1)}</div>
+        </button>
+        <div className="statdivider" />
+        <div className="stat"><div className="n">{student.successfulTrades}</div><div className="l">Successful trades</div></div>
+      </div>
+
+      <div className="profile-tabs-sticky public-profile-tabs-sticky">
+        <div className="profile-tabs" role="tablist" aria-label={`${student.name}'s posts`}>
+          {([
+            { value: 'listings', title: 'Listings', icon: 'layers' },
+            { value: 'requests', title: 'Requests', icon: 'help' },
+            { value: 'likes', title: 'Likes', icon: 'heart' },
+          ] as const).map(item => (
+            <button key={item.value} className="profile-tab" role="tab" aria-label={item.title}
+              aria-selected={tab === item.value} aria-pressed={tab === item.value} onClick={() => setTab(item.value)}>
+              <Icon name={item.icon} />
+              <span className="tiny strong">{item.title}</span>
+            </button>
+          ))}
+        </div>
       </div>
       <div style={{ height: 12 }} />
 

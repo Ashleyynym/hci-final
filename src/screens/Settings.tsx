@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Icon } from '../icons'
 import { back, navigate } from '../router'
 import { rating, useActions, useStore } from '../store'
-import { Avatar, useToast } from '../ui'
+import { Avatar, imageFileToDataUrl, useToast } from '../ui'
 
 const COLORS = ['#f5c9d6', '#cfe0f7', '#d8ecd6', '#f7e2c0', '#e3d7f5', '#f9d9d0', '#cdeae6', '#e9e2c8']
 
@@ -16,10 +16,23 @@ export default function Settings() {
   const [bio, setBio] = useState(me.bio)
   const [instagram, setInstagram] = useState(me.instagram || '')
   const [color, setColor] = useState(me.color)
+  const [avatarImage, setAvatarImage] = useState(me.avatarImage || '')
 
   const save = () => {
-    actions.saveProfile({ name, classYear: classYear.trim(), major: major.trim(), bio: bio.trim(), instagram: instagram.trim() || undefined, color })
+    actions.saveProfile({
+      name, classYear: classYear.trim(), major: major.trim(), bio: bio.trim(),
+      instagram: instagram.trim() || undefined, color, avatarImage: avatarImage || undefined,
+    })
     toast('Profile saved')
+  }
+
+  const chooseProfilePicture = async (file?: File) => {
+    if (!file) return
+    try {
+      setAvatarImage(await imageFileToDataUrl(file))
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not load that picture. Try another image.')
+    }
   }
 
   return (
@@ -36,9 +49,22 @@ export default function Settings() {
 
       <div className="section-title">Edit profile</div>
       <div className="field">
+        <div className="fieldlabel">Profile picture</div>
+        <div className="row">
+          <Avatar student={{ ...me, name, color, avatarImage: avatarImage || undefined }} />
+          <label className="btn sm profile-picture-upload">
+            <Icon name="camera" /> Choose picture
+            <input type="file" accept="image/*" aria-label="Choose profile picture" hidden
+              onChange={e => { void chooseProfilePicture(e.target.files?.[0]); e.currentTarget.value = '' }} />
+          </label>
+          {avatarImage && <button className="btn sm" onClick={() => setAvatarImage('')}>Remove</button>}
+        </div>
+        <div className="hint">A profile picture replaces your initials.</div>
+      </div>
+      <div className="field">
         <div className="fieldlabel">Avatar colour</div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          <Avatar student={{ ...me, name, color }} />
+          <Avatar student={{ ...me, name, color, avatarImage: avatarImage || undefined }} />
           {COLORS.map(c => (
             <button key={c} aria-label={`Use colour ${c}`} aria-pressed={color === c} onClick={() => setColor(c)}
               style={{ width: 30, height: 30, borderRadius: '50%', background: c, border: color === c ? '2.5px solid var(--accent)' : '1px solid rgba(0,0,0,.12)' }} />

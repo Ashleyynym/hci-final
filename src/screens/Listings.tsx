@@ -47,7 +47,9 @@ export default function Listings() {
           />
           {q && <button className="iconbtn" aria-label="Clear search" onClick={() => setQ('')}><Icon name="x" /></button>}
         </div>
-        <button className="iconbtn" aria-label="Favorites" onClick={() => navigate('/favorites')}><Icon name="heart" /></button>
+        <button className="iconbtn favorites-button" aria-label="Favorites" onClick={() => navigate('/favorites')}>
+          <Icon name="heart" fill />
+        </button>
       </div>
 
       <UnderlineTabs

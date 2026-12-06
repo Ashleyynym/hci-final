@@ -17,6 +17,8 @@ export default function ConversationScreen({ convId, hidePostTitle = false }: { 
   const me = state.currentUserId
   const conv = state.conversations.find(c => c.id === convId)
   const [menu, setMenu] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
+  const [reportReason, setReportReason] = useState<'spam' | 'harassment' | 'inappropriate' | 'other' | ''>('')
   const [draft, setDraft] = useState('')
   const bottom = useRef<HTMLDivElement>(null)
   const composerInput = useRef<HTMLTextAreaElement>(null)
@@ -109,7 +111,7 @@ export default function ConversationScreen({ convId, hidePostTitle = false }: { 
       )}
       <div className="stack" style={{ gap: 8 }}>
         {conv.messages.length === 0 && (
-          <Empty icon="message" title="Say hello" note="Ask if it is still available, or suggest a swap." />
+          <Empty icon="message" title="Say hello" note="Suggest a swap." />
         )}
         {conv.messages.map(m => (
           m.senderId === 'system'
@@ -140,14 +142,36 @@ export default function ConversationScreen({ convId, hidePostTitle = false }: { 
 
       <Sheet open={menu} onClose={() => setMenu(false)} title="Conversation">
         <div className="sheet-list">
-          {post && <button className="item" onClick={() => { setMenu(false); navigate(withReturnTo(`/p/${post.id}`, `/c/${convId}`)) }}><Icon name="file" /> View the post</button>}
           <button className="item" onClick={() => { setMenu(false); navigate(`/u/${other.id}`) }}>
             <Icon name="user" /> View {other.name}&apos;s profile
+          </button>
+          <button className="item report-conversation-button" onClick={() => { setMenu(false); setReportOpen(true) }}>
+            <Icon name="alert" /> Report conversation
           </button>
           <button className="item" onClick={() => { actions.switchUser(other.id); setMenu(false); toast(`Now viewing as ${other.name}`) }}>
             <Icon name="refresh" /> Switch to {other.name} (test the other side)
           </button>
         </div>
+      </Sheet>
+      <Sheet open={reportOpen} onClose={() => setReportOpen(false)} title="Report conversation">
+        <p className="tiny muted">Choose a reason. This report is saved in this local demo.</p>
+        <div className="field">
+          <label htmlFor="report-reason">Reason</label>
+          <select id="report-reason" className="full" value={reportReason} onChange={e => setReportReason(e.target.value as typeof reportReason)}>
+            <option value="">Choose a reason</option>
+            <option value="spam">Spam</option>
+            <option value="harassment">Harassment or bullying</option>
+            <option value="inappropriate">Inappropriate content</option>
+            <option value="other">Something else</option>
+          </select>
+        </div>
+        <button className="btn danger block" disabled={!reportReason} onClick={() => {
+          if (!reportReason) return
+          actions.reportConversation(conv.id, reportReason)
+          setReportReason('')
+          setReportOpen(false)
+          toast('Report saved')
+        }}>Submit report</button>
       </Sheet>
     </div>
   )
@@ -161,6 +185,7 @@ function ProposalCard({ convId }: { convId: string }) {
   const { state } = useStore()
   const actions = useActions()
   const toast = useToast()
+  const [expanded, setExpanded] = useState(true)
   const conv = state.conversations.find(c => c.id === convId)!
   const me = state.currentUserId
   const otherId = otherParty(conv, me)
@@ -172,31 +197,39 @@ function ProposalCard({ convId }: { convId: string }) {
     <div className="card proposal thread-proposal-card">
       <div className="thread-proposal-heading">
         <span className="strong">Trade proposal</span>
-        <span className={`chip ${fromMe ? '' : 'warn'}`}>{fromMe ? 'Offer sent' : 'Awaiting response'}</span>
+        <div className="row" style={{ gap: 4 }}>
+          <span className={`chip ${fromMe ? '' : 'warn'}`}>{fromMe ? 'Offer sent' : 'Awaiting response'}</span>
+          <button className="proposal-toggle" aria-label={`${expanded ? 'Collapse' : 'Expand'} trade proposal`}
+            aria-expanded={expanded} onClick={() => setExpanded(open => !open)}>
+            <Icon name="chevronDown" style={{ transform: expanded ? 'rotate(180deg)' : undefined }} />
+          </button>
+        </div>
       </div>
 
-      <div className="row" style={{ alignItems: 'flex-start', gap: 14 }}>
-        <ProposalColumn label="You give" items={p.offers[me] || []} returnTo={`/c/${convId}`} />
-        <div className="vrule" />
-        <ProposalColumn label="You receive" items={p.offers[otherId] || []} returnTo={`/c/${convId}`} />
-      </div>
-      <div className="tiny muted" style={{ marginTop: 8 }}>
-        {fromMe ? `Waiting for ${other.name} to respond.` : `${other.name} is waiting on you.`}
-      </div>
-      <div className="btnrow thread-proposal-buttons">
-        {fromMe ? (
-          <>
-            <button className="btn sm" onClick={() => navigate(`/c/${convId}/offer`)}>Edit offer</button>
-            <button className="btn sm danger" onClick={() => { actions.withdrawProposal(convId); toast('Offer cancelled') }}>Cancel</button>
-          </>
-        ) : (
-          <>
-            <button className="btn sm primary" onClick={() => { actions.respondProposal(convId, true); navigate(`/c/${convId}/accepted`) }}>Accept</button>
-            <button className="btn sm" onClick={() => navigate(`/c/${convId}/pick/${otherId}`)}>Counter</button>
-            <button className="btn sm danger" onClick={() => { actions.respondProposal(convId, false); toast('Trade declined') }}>Decline</button>
-          </>
-        )}
-      </div>
+      {expanded && <>
+        <div className="row" style={{ alignItems: 'flex-start', gap: 14 }}>
+          <ProposalColumn label="You give" items={p.offers[me] || []} returnTo={`/c/${convId}`} />
+          <div className="vrule" />
+          <ProposalColumn label="You receive" items={p.offers[otherId] || []} returnTo={`/c/${convId}`} />
+        </div>
+        <div className="tiny muted" style={{ marginTop: 8 }}>
+          {fromMe ? `Waiting for ${other.name} to respond.` : `${other.name} is waiting on you.`}
+        </div>
+        <div className="btnrow thread-proposal-buttons">
+          {fromMe ? (
+            <>
+              <button className="btn sm" onClick={() => navigate(`/c/${convId}/offer`)}>Edit offer</button>
+              <button className="btn sm danger" onClick={() => { actions.withdrawProposal(convId); toast('Offer cancelled') }}>Cancel</button>
+            </>
+          ) : (
+            <>
+              <button className="btn sm primary" onClick={() => { actions.respondProposal(convId, true); navigate(`/c/${convId}/accepted`) }}>Accept</button>
+              <button className="btn sm" onClick={() => navigate(`/c/${convId}/pick/${otherId}`)}>Counter</button>
+              <button className="btn sm danger" onClick={() => { actions.respondProposal(convId, false); toast('Trade declined') }}>Decline</button>
+            </>
+          )}
+        </div>
+      </>}
     </div>
   )
 }

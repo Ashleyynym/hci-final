@@ -347,5 +347,12 @@ check('reusing an open request does not create a duplicate',
   s.posts.filter(p => p.ownerId === 'amber' && p.kind === 'request' &&
     p.title.toLowerCase() === 'coffee grinder' && p.status === 'open').length === 1)
 
+const reportState = seedState()
+L.reportConversation(reportState, {
+  id: uid('report'), conversationId: 'c-max', reporterId: 'amber', reason: 'spam', createdAt: new Date().toISOString(),
+})
+check('a conversation report is saved for its participant',
+  reportState.reports?.some(report => report.conversationId === 'c-max' && report.reporterId === 'amber' && report.reason === 'spam') === true)
+
 console.log(`\n${failures ? '\x1b[31m' : '\x1b[32m'}${checks - failures}/${checks} checks passed\x1b[0m\n`)
 process.exit(failures ? 1 : 0)
