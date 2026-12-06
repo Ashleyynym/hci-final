@@ -128,12 +128,21 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .underline-tabs button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--accent); }
 
 /* ---------- filter row ---------- */
-.filters { display: flex; gap: 8px; overflow-x: auto; padding: 10px var(--screen-pad) 12px; margin: 0 calc(-1 * var(--screen-pad)); scrollbar-width: none; scroll-padding-inline: var(--screen-pad); }
-.filters::-webkit-scrollbar { display: none; }
-.selectpill { position: relative; flex: none; }
+.filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 0 12px;
+}
+.filters:has(.selectpill:nth-of-type(4)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.filters > .chip { justify-self: start; }
+.selectpill { position: relative; min-width: 0; }
 .selectpill select {
   appearance: none; background: var(--card); border: 1px solid var(--line-2);
-  border-radius: 11px; min-height: 38px; padding: 7px 30px 7px 12px; font-size: 13.5px; font-weight: 700; color: var(--ink);
+  width: 100%; border-radius: 11px; min-height: 38px; padding: 7px 27px 7px 10px; font-size: 13px; font-weight: 700; color: var(--ink);
+  text-overflow: ellipsis;
 }
 .selectpill.active select { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
 .selectpill::after {
@@ -482,6 +491,7 @@ details.accepted[open] > summary::after { transform: rotate(-135deg) translateY(
 @media (max-width: 350px) {
   :root { --screen-pad: 12px; }
   .segment button { padding-inline: 6px; font-size: 13px; }
+  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .selectpill select { padding-left: 11px; }
   .rowcard { gap: 9px; }
   .thumb-img.sample { width: 88px; height: 88px; }
