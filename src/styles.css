@@ -577,6 +577,19 @@ details.accepted[open] > summary::after { transform: rotate(-135deg) translateY(
   .toast { bottom: calc(72px + var(--safe-bottom)); }
 }
 
+@media (max-width: 440px) {
+  .listing-card .chips { gap: 4px; }
+  .listing-card .chip {
+    min-width: 0; max-width: 100%; padding: 3px 7px; gap: 3px;
+    font-size: 11px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere;
+  }
+  .listing-card .chip .ic { width: 13px; height: 13px; flex: none; }
+  .listing-card .open-offers-chip {
+    width: 100%; padding-inline: 5px; justify-content: center; text-align: center;
+  }
+  .listing-card .open-offers-chip > span { min-width: 0; }
+}
+
 @media (max-width: 390px) {
   :root { --screen-pad: 14px; }
   .topbar { gap: 7px; }
@@ -586,12 +599,6 @@ details.accepted[open] > summary::after { transform: rotate(-135deg) translateY(
   .grid2 { gap: 8px; }
   .gcard .body { padding: 8px 9px 10px; }
   .gcard .title { font-size: 14px; }
-  .listing-card .chips { gap: 4px; }
-  .listing-card .chip {
-    max-width: 100%; padding: 3px 7px; gap: 3px;
-    font-size: 11px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere;
-  }
-  .listing-card .chip .ic { width: 13px; height: 13px; flex: none; }
   .card { padding: 11px; }
   .section-title { margin-top: 15px; }
 }

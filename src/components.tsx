@@ -31,7 +31,12 @@ export function TradeChips({ post, max = 3 }: { post: Post; max?: number }) {
     <div className="chips">
       {shown.map(t => <span key={t} className="chip">{t}</span>)}
       {extra > 0 && <span className="chip ghost">+{extra}</span>}
-      {post.openToOther && <span className="chip accent open-offers-chip"><Icon name="swap" /> Open to other offers</span>}
+      {post.openToOther && (
+        <span className="chip accent open-offers-chip">
+          <Icon name="swap" />
+          <span>Open to other offers</span>
+        </span>
+      )}
     </div>
   )
 }
