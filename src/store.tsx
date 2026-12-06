@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { L, uid } from './logic'
-import { SCHEMA_VERSION, seedState } from './seed'
+import { migrateDemoConversationExamples, migrateDemoTradeOptions, SCHEMA_VERSION, seedState, students as seedStudents } from './seed'
 import type { AppState, ID, Post, Student, TradeItem, UserData } from './types'
 
 export { uid, nowISO, rating, isSaved, otherParty, unreadCount, ensureUserData } from './logic'
@@ -13,6 +13,41 @@ function load(): AppState {
     if (raw) {
       const parsed = JSON.parse(raw) as AppState
       if (parsed && parsed.version === SCHEMA_VERSION) return parsed
+      if (parsed && (parsed.version === 11 || parsed.version === 12 || parsed.version === 13 || parsed.version === 14 || parsed.version === 15 || parsed.version === 16 || parsed.version === 17 || parsed.version === 18 || parsed.version === 19 || parsed.version === 20)) {
+        const previousVersion = parsed.version
+        parsed.version = SCHEMA_VERSION
+        parsed.students.forEach(student => {
+          const legacyStudent = student as Student & { homeArea?: string; campus?: string }
+          const demoStudent = seedStudents.find(seed => seed.id === student.id)
+          delete legacyStudent.homeArea
+          delete legacyStudent.campus
+          if (typeof student.verified !== 'boolean') student.verified = false
+          student.classYear ||= demoStudent?.classYear || ''
+          student.major ||= demoStudent?.major || ''
+          student.bio ||= demoStudent?.bio || ''
+        })
+        Object.values(parsed.userData || {}).forEach(data => {
+          delete (data as UserData & { wishlists?: unknown }).wishlists
+        })
+        parsed.posts.forEach(p => {
+          delete (p as Post & { pickupArea?: string }).pickupArea
+          if (p.kind === 'listing' && p.type === 'good') p.frequency = 'one-time'
+        })
+        migrateDemoTradeOptions(parsed.posts)
+        migrateDemoConversationExamples(parsed.conversations)
+        if (previousVersion === 11) {
+          parsed.conversations.forEach(c => {
+            if (c.trade.status === 'completed' || c.trade.proposal) return
+            const outcome = [...c.messages].reverse().find(m =>
+              m.senderId === 'system' &&
+              (m.text.includes(' declined the trade.') || m.text.includes(' cancelled the trade offer.')))
+            if (outcome?.text.includes('declined the trade.')) c.trade.archiveReason = 'declined'
+            if (outcome?.text.includes('cancelled the trade offer.')) c.trade.archiveReason = 'cancelled'
+          })
+        }
+        L.removeRequestFavorites(parsed)
+        return parsed
+      }
     }
   } catch {
     /* fall through to the seed */
@@ -66,7 +101,7 @@ export function useStore() {
 
 export function useMyData(): UserData {
   const { state } = useStore()
-  return state.userData[state.currentUserId] || { saved: [], groups: [], wishlists: [] }
+  return state.userData[state.currentUserId] || { saved: [], groups: [] }
 }
 
 export function useStudent(id: ID | undefined): Student | undefined {
@@ -87,12 +122,23 @@ export function useActions() {
     switchUser: (id: ID) => update(d => L.switchUser(d, id)),
     saveProfile: (patch: Partial<Student>) => update(d => L.saveProfile(d, patch)),
 
-    createPost(post: Omit<Post, 'id' | 'ownerId' | 'createdAt'>): ID {
+    createPost(
+      post: Omit<Post, 'id' | 'ownerId' | 'createdAt'>,
+      autoRequests: Omit<Post, 'id' | 'ownerId' | 'createdAt'>[] = [],
+    ): ID {
       const id = uid(post.kind === 'request' ? 'r' : 'p')
-      update(d => L.createPost(d, post, id))
+      const generated = autoRequests.map(request => ({ id: uid('r'), post: request }))
+      update(d => L.createPost(d, post, id, generated))
       return id
     },
-    updatePost: (id: ID, patch: Partial<Post>) => update(d => L.updatePost(d, id, patch)),
+    updatePost: (
+      id: ID,
+      patch: Partial<Post>,
+      autoRequests: Omit<Post, 'id' | 'ownerId' | 'createdAt'>[] = [],
+    ) => {
+      const generated = autoRequests.map(request => ({ id: uid('r'), post: request }))
+      update(d => L.updatePost(d, id, patch, generated))
+    },
     endListing: (id: ID) => update(d => L.setStatus(d, id, 'ended')),
     relist: (id: ID) => update(d => L.setStatus(d, id, 'live', true)),
     closeRequest: (id: ID) => update(d => L.setStatus(d, id, 'closed')),
@@ -109,16 +155,6 @@ export function useActions() {
     },
     renameGroup: (id: ID, name: string) => update(d => L.renameGroup(d, id, name)),
     deleteGroup: (id: ID) => update(d => L.deleteGroup(d, id)),
-
-    addWishlist(name: string): ID {
-      const id = uid('w')
-      update(d => L.addWishlist(d, id, name))
-      return id
-    },
-    deleteWishlist: (id: ID) => update(d => L.deleteWishlist(d, id)),
-    addWishlistItem: (listId: ID, text: string, note?: string) => update(d => L.addWishlistItem(d, listId, uid('wi'), text, note)),
-    toggleWishlistItem: (listId: ID, itemId: ID) => update(d => L.toggleWishlistItem(d, listId, itemId)),
-    removeWishlistItem: (listId: ID, itemId: ID) => update(d => L.removeWishlistItem(d, listId, itemId)),
 
     /** Returns the conversation id straight away so the caller can navigate. */
     openConversation(postId: ID, withUser: ID): ID {

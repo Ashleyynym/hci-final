@@ -3,8 +3,9 @@ export type ID = string
 export type Student = {
   id: ID
   name: string
-  campus: string
-  homeArea: string
+  verified: boolean
+  classYear: string
+  major: string
   bio: string
   instagram?: string
   avatar: string // emoji
@@ -36,7 +37,6 @@ export type Post = {
 
   // listings
   condition?: Condition // good listings
-  pickupArea?: string // good listings
   frequency?: Frequency // all listings
   acceptKind?: AcceptKind // what the poster takes in exchange
   social?: string // service listings - instagram handle
@@ -50,9 +50,6 @@ export type Post = {
 
 export type SavedPost = { postId: ID; groupId: ID | null; savedAt: string }
 export type FavGroup = { id: ID; name: string }
-
-export type WishlistItem = { id: ID; text: string; note?: string; done: boolean }
-export type Wishlist = { id: ID; name: string; items: WishlistItem[] }
 
 export type Message = {
   id: ID
@@ -73,8 +70,10 @@ export type Proposal = {
   by: ID
   at: string
   offers: Record<ID, TradeItem[]>
-  status: 'pending' | 'accepted' | 'declined'
+  status: 'pending' | 'accepted' | 'declined' | 'cancelled'
 }
+
+export type ArchiveReason = 'declined' | 'cancelled'
 
 export type Meetup = {
   location: string
@@ -90,6 +89,7 @@ export type Trade = {
   history: Proposal[]
   meetup: Meetup | null
   status: 'negotiating' | 'confirmed' | 'completed'
+  archiveReason?: ArchiveReason
   completedBy: ID[]
   completedAt?: string
   ratings: { by: ID; of: ID; stars: number; text: string; at: string }[]
@@ -108,7 +108,6 @@ export type Conversation = {
 export type UserData = {
   saved: SavedPost[]
   groups: FavGroup[]
-  wishlists: Wishlist[]
 }
 
 export type AppState = {

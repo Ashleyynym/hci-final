@@ -1,9 +1,9 @@
-import { SaveHeart } from '../components'
+import { OpenToOtherOffers, SaveHeart } from '../components'
 import { Icon } from '../icons'
 import { navigate, withReturnTo } from '../router'
 import { rating, useActions, useStore } from '../store'
 import type { Post } from '../types'
-import { Avatar, Empty, Thumb, deadlineLabel, fmtDate, relTime, useToast } from '../ui'
+import { Avatar, Empty, Thumb, cleanRequestTitle, deadlineLabel, fmtDate, relTime, requestTitle, useToast } from '../ui'
 
 const ACCEPT_LABEL: Record<string, string> = {
   goods: 'Accepts goods only',
@@ -41,12 +41,25 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
   const defaultDestination = isRequest ? '/requests' : '/listings'
   const backDestination = returnTo || defaultDestination
   const currentDetailPath = withReturnTo(`/p/${post.id}`, backDestination)
+  const relatedTradePost = (option: string) => {
+    const normalize = (value: string) => cleanRequestTitle(value).trim().toLocaleLowerCase()
+    const targetKind = isRequest ? 'listing' : 'request'
+    const candidates = state.posts.filter(p => p.ownerId === post.ownerId && p.kind === targetKind)
+    const exact = candidates.find(p => normalize(p.title) === normalize(option))
+    return exact || candidates.find(p =>
+      normalize(p.title).includes(normalize(option)) || normalize(option).includes(normalize(p.title)))
+  }
 
   const ownerListings = state.posts.filter(p => p.ownerId === owner.id && p.id !== post.id && p.kind === 'listing' && p.status === 'live')
   const ownerRequests = state.posts.filter(p => p.ownerId === owner.id && p.id !== post.id && p.kind === 'request' && p.status === 'open')
 
   const message = () => navigate(`/c/${actions.openConversation(post.id, owner.id)}`)
-  const offer = () => navigate(`/c/${actions.openConversation(post.id, owner.id)}/offer`)
+  const offer = () => {
+    const convId = actions.openConversation(post.id, owner.id)
+    navigate(post.kind === 'listing'
+      ? `/c/${convId}/pick/${owner.id}?select=${encodeURIComponent(post.id)}`
+      : `/c/${convId}/offer`)
+  }
 
   const statusChip = isRequest
     ? (post.status === 'open' ? null : <span className="chip">Closed</span>)
@@ -58,7 +71,7 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
     <>
       <Thumb post={post} size="hero" />
       <div className="between" style={{ marginTop: 12, alignItems: 'flex-start' }}>
-        <h2 style={{ margin: 0, fontSize: 21, letterSpacing: '-.01em' }}>{post.title}</h2>
+        <h2 style={{ margin: 0, fontSize: 21, letterSpacing: '-.01em' }}>{isRequest ? requestTitle(post) : post.title}</h2>
         <div className="chips" style={{ justifyContent: 'flex-end' }}>
           {statusChip}
           {!isRequest && <span className="chip accent"><Icon name={post.frequency === 'recurring' ? 'repeat' : 'calendar'} /> {post.frequency === 'recurring' ? 'Recurring' : 'One-time'}</span>}
@@ -74,7 +87,6 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
     <div className="chips" style={{ marginTop: 8 }}>
       {post.condition && <span className="chip">{post.condition}</span>}
       <span className="chip">{post.category}</span>
-      {post.pickupArea && <span className="chip"><Icon name="pin" /> {post.pickupArea}</span>}
     </div>
   )
 
@@ -87,12 +99,24 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
           <span aria-hidden><Icon name="check" /></span><span className="strong">{ACCEPT_LABEL[post.acceptKind]}</span>
         </div>
       )}
-      <div className="label">{isRequest ? 'Can offer in return' : 'Trade options'}</div>
-      <div className="chips" style={{ margin: '8px 0 4px' }}>
+      <div className={isRequest ? 'label' : 'label trade-options-heading'}>{isRequest ? 'Can offer in return' : 'Open to'}</div>
+      <div className={`chips${isRequest ? '' : ' trade-options-list'}`} style={{ margin: '8px 0 4px' }}>
         {post.tradeOptions.length === 0 && <span className="tiny muted">Open to suggestions</span>}
-        {post.tradeOptions.map(t => <span key={t} className="chip lg">{t}</span>)}
+        {post.tradeOptions.map(t => {
+          const related = relatedTradePost(t)
+          return (
+            <button key={t} className="chip lg selectable" aria-label={`Open related post for ${t}`}
+              onClick={() => navigate(related
+                ? withReturnTo(`/p/${related.id}`, currentDetailPath)
+                : `/listings?q=${encodeURIComponent(t)}`)}>
+              {t} <Icon name="arrowRight" />
+            </button>
+          )
+        })}
       </div>
-      {post.openToOther && <div className="tiny muted">…and open to other offers</div>}
+      {post.openToOther && (
+        <OpenToOtherOffers detail />
+      )}
     </>
   )
 
@@ -104,20 +128,20 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
         <div className="strong">{owner.name}</div>
         {post.social
           ? <a className="tiny linkbtn" href={`https://instagram.com/${post.social}`} target="_blank" rel="noreferrer"><Icon name="instagram" /> @{post.social} <Icon name="external" /></a>
-          : <div className="tiny muted">{owner.campus} · <Icon name="star" fill /> {rating(owner).toFixed(1)}</div>}
+          : <div className="tiny muted"><Icon name="star" fill /> {rating(owner).toFixed(1)}</div>}
       </div>
       <button className="linkbtn tiny" onClick={() => navigate(profileLink)}>View profile <Icon name="arrowRight" /></button>
     </div>
   )
 
-  /** Goods and request layout: seller / requester block with rating. */
+  /** Goods and request layout: poster block with rating. */
   const posterBlock = (
     <button className="row poster-block" onClick={() => navigate(profileLink)}>
       <Avatar student={owner} size="lg" />
       <div style={{ textAlign: 'left' }}>
-        <div className="strong" style={{ fontSize: 17 }}>{isRequest ? 'Requester' : 'Seller'}: {owner.name}</div>
+        <div className="strong" style={{ fontSize: 17 }}>{owner.name}</div>
         <div className="muted"><Icon name="star" fill /> {rating(owner).toFixed(1)} ({owner.ratingCount})</div>
-        <div className="tiny muted">{owner.campus} · {owner.successfulTrades} trades</div>
+        <div className="tiny muted">{owner.successfulTrades} trades</div>
       </div>
     </button>
   )
@@ -129,7 +153,7 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
         {list.slice(0, 6).map(p => (
           <button key={p.id} className="hcard" onClick={() => navigate(withReturnTo(`/p/${p.id}`, currentDetailPath))}>
             <Thumb post={p} size="sm" />
-            <div className="tiny strong">{p.title}</div>
+            <div className="tiny strong">{p.kind === 'request' ? requestTitle(p) : p.title}</div>
             <div className="tiny muted">{sub(p)}</div>
           </button>
         ))}

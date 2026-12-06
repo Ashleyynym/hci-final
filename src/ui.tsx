@@ -51,6 +51,21 @@ export function deadlineLabel(d: string) {
   return `Needed by ${fmtDate(d)}`
 }
 
+export function cleanRequestTitle(title: string) {
+  return title
+    .trim()
+    .replace(/^looking\s+for\s+/i, '')
+    .replace(/^need\s+(help\s+)?/i, '')
+    .replace(/^(?:a|an|the)\s+/i, '')
+    .trim()
+}
+
+export function requestTitle(post: Post) {
+  const title = post.title.trim()
+  if (/^(looking\s+for|need)\b/i.test(title)) return title
+  return `Looking for ${title}`
+}
+
 /* ---------------- primitives ---------------- */
 
 export function initials(name?: string) {

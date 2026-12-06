@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../icons'
 import { back, navigate, withReturnTo } from '../router'
 import { useActions, useMyData, useStore } from '../store'
-import type { Post } from '../types'
-import { Empty, Sheet, Thumb, deadlineLabel, useToast } from '../ui'
+import type { ItemType, Post } from '../types'
+import { Empty, Sheet, Thumb, UnderlineTabs, useToast } from '../ui'
 
 export function FavoritesView({ newGroupSignal = 0, inlineHeader = true }: { newGroupSignal?: number; inlineHeader?: boolean }) {
   const { state } = useStore()
@@ -14,14 +14,16 @@ export function FavoritesView({ newGroupSignal = 0, inlineHeader = true }: { new
   const [groupName, setGroupName] = useState('')
   const [moving, setMoving] = useState<Post | null>(null)
   const [groupMenu, setGroupMenu] = useState<string | null>(null)
+  const [type, setType] = useState<ItemType>('good')
   useEffect(() => { if (newGroupSignal) setNewGroup(true) }, [newGroupSignal])
 
   const savedPosts = useMemo(() => {
     return data.saved
       .map(s => ({ saved: s, post: state.posts.find(p => p.id === s.postId) }))
-      .filter((x): x is { saved: typeof x.saved; post: Post } => !!x.post)
+      .filter((x): x is { saved: typeof x.saved; post: Post } => !!x.post && x.post.kind === 'listing')
   }, [data.saved, state.posts])
 
+  const typeItems = savedPosts.filter(({ post }) => post.type === type)
   const groups = [...data.groups, { id: '__ungrouped', name: 'Ungrouped' }]
 
   const createGroup = () => {
@@ -38,17 +40,24 @@ export function FavoritesView({ newGroupSignal = 0, inlineHeader = true }: { new
     <>
       {inlineHeader && (
         <div className="between" style={{ marginBottom: 10 }}>
-          <span className="tiny muted">{savedPosts.length} saved</span>
+          <span className="tiny muted">{typeItems.length} saved {type === 'good' ? 'goods' : 'services'}</span>
           <button className="btn sm" onClick={() => setNewGroup(true)}>+ New group</button>
         </div>
       )}
-      {savedPosts.length === 0 && data.groups.length === 0 && (
-        <Empty icon="heart" title="Nothing saved yet" note="Tap the heart on any listing or request to save it here." />
+      <UnderlineTabs value={type} onChange={setType} options={[
+        { value: 'good', label: 'Goods' },
+        { value: 'service', label: 'Services' },
+      ]} />
+      <div style={{ height: 12 }} />
+      {typeItems.length === 0 && (
+        <Empty icon="heart" title={`No saved ${type === 'good' ? 'goods' : 'services'} yet`}
+          note="Tap the heart on a listing to save it here." />
       )}
 
       {groups.map(g => {
-        const items = savedPosts.filter(x => (g.id === '__ungrouped' ? !x.saved.groupId : x.saved.groupId === g.id))
-        if (items.length === 0 && g.id === '__ungrouped') return null
+        const groupItems = savedPosts.filter(x => (g.id === '__ungrouped' ? !x.saved.groupId : x.saved.groupId === g.id))
+        const items = groupItems.filter(x => x.post.type === type)
+        if (items.length === 0 && (g.id === '__ungrouped' || groupItems.length > 0)) return null
         return (
           <div key={g.id} style={{ marginBottom: 18 }}>
             <div className="between" style={{ marginBottom: 6 }}>
@@ -58,22 +67,44 @@ export function FavoritesView({ newGroupSignal = 0, inlineHeader = true }: { new
               )}
             </div>
             {items.length === 0 && <div className="tiny muted" style={{ paddingBottom: 6 }}>Empty — move something here.</div>}
-            {items.map(({ post }) => (
-              <div key={post.id} className="card row">
-                <button className="row" style={{ flex: 1, textAlign: 'left', minWidth: 0 }} onClick={() => navigate(withReturnTo(`/p/${post.id}`, '/favorites'))}>
-                  <Thumb post={post} size="xs" />
-                  <div style={{ minWidth: 0 }}>
-                    <div className="strong" style={{ fontSize: 14.5 }}>{post.title}</div>
-                    <div className="tiny muted">
-                      {post.kind === 'request'
-                        ? `Request · ${post.neededBy ? deadlineLabel(post.neededBy) : 'No deadline'}`
-                        : `${post.type === 'good' ? 'Good' : 'Service'} · ${post.condition || (post.frequency === 'recurring' ? 'Recurring' : 'One-time')}`}
+            {items.some(({ post }) => post.type === 'good') && (
+              <div className="grid2 favorite-goods">
+                {items.filter(({ post }) => post.type === 'good').map(({ post }) => (
+                  <div key={post.id} className="gcard">
+                    <button className="thumb" onClick={() => navigate(withReturnTo(`/p/${post.id}`, '/favorites'))}>
+                      <Thumb post={post} />
+                    </button>
+                    <div className="body">
+                      <button className="title" style={{ textAlign: 'left' }} onClick={() => navigate(withReturnTo(`/p/${post.id}`, '/favorites'))}>{post.title}</button>
+                      <div className="between favorite-meta-row">
+                        <div className="meta">{post.condition || 'Good'}</div>
+                        <div className="row favorite-actions">
+                          <button className="iconbtn" aria-label={`Remove ${post.title} from favorites`}
+                            onClick={() => { actions.removeSaved(post.id); toast('Removed from favorites') }}><Icon name="heart" fill style={{ color: '#d6453d' }} /></button>
+                          <button className="iconbtn" aria-label={`Options for ${post.title}`} onClick={() => setMoving(post)}><Icon name="more" /></button>
+                        </div>
+                      </div>
                     </div>
                   </div>
+                ))}
+              </div>
+            )}
+            {items.filter(({ post }) => post.type === 'service').map(({ post }) => (
+              <div key={post.id} className="card rowcard favorite-service">
+                <button onClick={() => navigate(withReturnTo(`/p/${post.id}`, '/favorites'))}>
+                  <Thumb post={post} size="sample" />
                 </button>
-                <button className="iconbtn" aria-label={`Remove ${post.title} from favorites`}
-                  onClick={() => { actions.removeSaved(post.id); toast('Removed from favorites') }}><Icon name="heart" fill style={{ color: '#d6453d' }} /></button>
-                <button className="iconbtn" aria-label={`Options for ${post.title}`} onClick={() => setMoving(post)}><Icon name="more" /></button>
+                <div className="grow">
+                  <div className="between" style={{ alignItems: 'flex-start' }}>
+                    <button className="strong" style={{ textAlign: 'left' }} onClick={() => navigate(withReturnTo(`/p/${post.id}`, '/favorites'))}>{post.title}</button>
+                    <div className="row favorite-actions">
+                      <button className="iconbtn" aria-label={`Remove ${post.title} from favorites`}
+                        onClick={() => { actions.removeSaved(post.id); toast('Removed from favorites') }}><Icon name="heart" fill style={{ color: '#d6453d' }} /></button>
+                      <button className="iconbtn" aria-label={`Options for ${post.title}`} onClick={() => setMoving(post)}><Icon name="more" /></button>
+                    </div>
+                  </div>
+                  <div className="tiny muted">Service · {post.frequency === 'recurring' ? 'Recurring' : 'One-time'}</div>
+                </div>
               </div>
             ))}
           </div>

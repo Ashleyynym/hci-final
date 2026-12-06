@@ -6,7 +6,7 @@
  *   npm run verify
  */
 import { L, queryRequests, queryListings, rating, otherParty, uid, inboxTab, tradeBadge } from '../src/logic'
-import { seedState, SCHEMA_VERSION } from '../src/seed'
+import { migrateDemoConversationExamples, migrateDemoTradeOptions, seedState, SCHEMA_VERSION } from '../src/seed'
 import type { AppState } from '../src/types'
 
 let failures = 0
@@ -33,7 +33,7 @@ function refresh(state: AppState): AppState {
 const iso = (daysFromNow: number) => new Date(Date.now() + daysFromNow * 864e5).toISOString().slice(0, 10)
 
 /* ================================================================== */
-console.log('\nFlow 1 — publish a request with a deadline, find it, save it, see it on the profile')
+console.log('\nFlow 1 — publish a request with a deadline, find it, and see it on the profile')
 /* ================================================================== */
 
 let s = seedState()
@@ -68,15 +68,17 @@ check('"No deadline" filter excludes it', !noDeadline.some(p => p.id === request
 check('category filter narrows to Furniture',
   queryRequests(s, { type: 'good', category: 'Furniture' }).every(p => p.category === 'Furniture'))
 
-// save into a named favorites group
+// requests cannot be saved, while listings still can
 const groupId = uid('g')
 L.addGroup(s, groupId, 'Studio needs')
 L.toggleSave(s, requestId)
-L.moveSaved(s, requestId, groupId)
+check('request cannot be added to favorites', !s.userData['nina'].saved.some(x => x.postId === requestId))
+L.toggleSave(s, 'p-lamp')
+L.moveSaved(s, 'p-lamp', groupId)
 s = refresh(s)
 
-const saved = s.userData['nina'].saved.find(x => x.postId === requestId)
-check('saved into a favorites group, after a refresh', saved?.groupId === groupId)
+const saved = s.userData['nina'].saved.find(x => x.postId === 'p-lamp')
+check('listing is saved into a favorites group, after a refresh', saved?.groupId === groupId)
 check('the group exists by name', s.userData['nina'].groups.some(g => g.id === groupId && g.name === 'Studio needs'))
 
 // Profile -> My requests
@@ -207,8 +209,59 @@ check('seed has a completed trade with ratings',
   s.conversations.some(c => c.trade.status === 'completed' && c.trade.ratings.length === 2))
 check('goods and services both have live listings',
   queryListings(s, { type: 'good' }).length > 0 && queryListings(s, { type: 'service' }).length > 0)
+check('seeded good listings are one-time only',
+  s.posts.filter(p => p.kind === 'listing' && p.type === 'good').every(p => p.frequency === 'one-time'))
+check('sample listing trade options match the owner\'s open requests',
+  s.posts.filter(p => p.kind === 'listing').every(post => {
+    const requestTitles = new Set(s.posts
+      .filter(p => p.kind === 'request' && p.ownerId === post.ownerId && p.status === 'open')
+      .map(p => p.title.trim().toLowerCase()))
+    return post.tradeOptions.every(option => requestTitles.has(option.trim().toLowerCase()))
+  }))
+check('sample request options link to the owner\'s live listings',
+  s.posts.filter(p => p.kind === 'request' && p.status === 'open').every(post => {
+    const listingTitles = new Set(s.posts
+      .filter(p => p.kind === 'listing' && p.ownerId === post.ownerId && p.status === 'live')
+      .map(p => p.title.trim().toLowerCase()))
+    return post.tradeOptions.every(option => listingTitles.has(option.trim().toLowerCase()))
+  }))
+check('trade options contain no coffee, meal-swipe, or snack examples',
+  s.posts.every(post => post.tradeOptions.every(option =>
+    !/coffee|meal swipe|snacks/i.test(option))))
+check('seeded favorites contain no requests',
+  Object.values(s.userData).every(data => data.saved.every(saved => s.posts.find(p => p.id === saved.postId)?.kind !== 'request')))
+const legacySeed = seedState()
+legacySeed.posts.find(p => p.id === 'p-lamp')!.tradeOptions = ['Meal swipe', 'Coffee']
+migrateDemoTradeOptions(legacySeed.posts)
+check('legacy demo listing options migrate to profile requests',
+  legacySeed.posts.find(p => p.id === 'p-lamp')!.tradeOptions.join(',') === 'Desk chair')
+legacySeed.posts.find(p => p.id === 'p-lamp')!.tradeOptions = ['Custom swap']
+migrateDemoTradeOptions(legacySeed.posts)
+check('migration preserves customized demo listing options',
+  legacySeed.posts.find(p => p.id === 'p-lamp')!.tradeOptions.join(',') === 'Custom swap')
+legacySeed.userData['amber'].saved.push({ postId: 'r-bike-jordan', groupId: null, savedAt: iso(0) })
+L.removeRequestFavorites(legacySeed)
+check('migration removes previously saved requests',
+  !legacySeed.userData['amber'].saved.some(saved => saved.postId === 'r-bike-jordan'))
+const jordanHaircut = legacySeed.posts.find(p => p.id === 'p-haircuts')!
+jordanHaircut.tradeOptions = ['Bike', 'Haircut before formal']
+const jordanRequest = legacySeed.posts.find(p => p.id === 'r-haircut-jordan')!
+jordanRequest.tradeOptions = ['Snacks', 'Laundry pods']
+jordanRequest.status = 'open'
+migrateDemoTradeOptions(legacySeed.posts)
+check('Jordan no longer offers a haircut in exchange for his own haircut request',
+  jordanHaircut.tradeOptions.join(',') === 'Bike' && jordanRequest.status === 'closed')
+const kettleRequest = legacySeed.posts.find(p => p.id === 'r-coffee-sam')!
+kettleRequest.title = 'Coffee maker'
+migrateDemoTradeOptions(legacySeed.posts)
+check('legacy coffee-maker example becomes an electric-kettle request',
+  kettleRequest.title === 'Electric kettle')
+legacySeed.conversations.find(c => c.id === 'c-max')!.messages[1].text = 'It is! I am open to a meal swipe or coffee for it.'
+migrateDemoConversationExamples(legacySeed.conversations)
+check('legacy conversation examples no longer mention removed trade options',
+  !legacySeed.conversations.find(c => c.id === 'c-max')!.messages[1].text.toLowerCase().includes('coffee'))
 check('exchange filter works on listings',
-  queryListings(s, { type: 'good', exchange: 'Meal swipe' }).every(p => p.tradeOptions.includes('Meal swipe')))
+  queryListings(s, { type: 'good', exchange: 'Textbooks' }).every(p => p.tradeOptions.includes('Textbooks')))
 check('condition filter works on listings',
   queryListings(s, { type: 'good', condition: 'Like new' }).every(p => p.condition === 'Like new'))
 
@@ -231,6 +284,21 @@ check('badges read Counter sent / Counter received',
 L.withdrawProposal(s, 'c-max', uid('m'))
 check('the sender can cancel a pending offer', seeded('c-max').trade.proposal === null)
 check('earlier offers are kept in the history', seeded('c-max').trade.history.length === 2)
+check('canceled offers move to Archived', inboxTab(seeded('c-max')) === 'archived' &&
+  tradeBadge(seeded('c-max'), 'amber') === 'Cancelled' &&
+  seeded('c-max').trade.history.at(-1)?.status === 'cancelled')
+
+// decline a separate pending offer
+const declineConvId = L.openConversation(s, 'p-decline-test', 'max', uid('c'))
+L.setTradeItems(s, declineConvId, 'amber', [{ id: uid('ti'), label: 'Desk lamp', postId: 'p-lamp' }])
+L.setTradeItems(s, declineConvId, 'max', [{ id: uid('ti'), label: 'Over-ear headphones', postId: 'p-headphones' }])
+L.sendProposal(s, declineConvId, uid('pr'), uid('m'))
+L.switchUser(s, 'max')
+L.respondProposal(s, declineConvId, false, uid('m'))
+const declined = s.conversations.find(c => c.id === declineConvId)!
+check('declined offers move to Archived', inboxTab(declined) === 'archived' &&
+  tradeBadge(declined, 'amber') === 'Declined' &&
+  declined.trade.history.at(-1)?.status === 'declined')
 
 L.switchUser(s, 'amber')
 L.toggleSave(s, 'p-headphones')
@@ -245,6 +313,39 @@ L.setStatus(s, 'p-lamp', 'ended')
 check('ending a listing removes it from browse', !queryListings(s, { type: 'good' }).some(p => p.id === 'p-lamp'))
 L.setStatus(s, 'p-lamp', 'live', true)
 check('relisting brings it back', queryListings(s, { type: 'good' }).some(p => p.id === 'p-lamp'))
+
+// Custom accepted items publish matching open requests on the same profile.
+const customRequestId = uid('r')
+const customListingId = uid('p')
+L.createPost(s, {
+  kind: 'listing', type: 'good', title: 'Desk organizer', description: 'Wooden desk organizer.',
+  category: 'Dorm decor', images: ['photos/lamp.jpg'], condition: 'Good', frequency: 'recurring',
+  acceptKind: 'both', tradeOptions: ['Coffee grinder'], openToOther: true, status: 'live',
+}, customListingId, [{
+  id: customRequestId,
+  post: {
+    kind: 'request', type: 'good', title: 'Coffee grinder', description: 'Looking for Coffee grinder.',
+    category: 'Other', images: [], tradeOptions: [], openToOther: true, status: 'open', neededBy: null,
+  },
+}])
+check('custom accepted items create open profile requests',
+  s.posts.some(p => p.id === customRequestId && p.kind === 'request' && p.ownerId === 'amber' && p.status === 'open'))
+check('goods are normalized to one-time even when created as recurring',
+  s.posts.find(p => p.id === customListingId)?.frequency === 'one-time')
+L.createPost(s, {
+  kind: 'listing', type: 'service', title: 'Tutoring', description: 'Math tutoring.',
+  category: 'Tutoring', images: [], frequency: 'one-time', acceptKind: 'both',
+  tradeOptions: ['Coffee grinder'], openToOther: true, status: 'live',
+}, uid('p'), [{
+  id: uid('r'),
+  post: {
+    kind: 'request', type: 'good', title: 'Coffee grinder', description: 'Looking for Coffee grinder.',
+    category: 'Other', images: [], tradeOptions: [], openToOther: true, status: 'open', neededBy: null,
+  },
+}])
+check('reusing an open request does not create a duplicate',
+  s.posts.filter(p => p.ownerId === 'amber' && p.kind === 'request' &&
+    p.title.toLowerCase() === 'coffee grinder' && p.status === 'open').length === 1)
 
 console.log(`\n${failures ? '\x1b[31m' : '\x1b[32m'}${checks - failures}/${checks} checks passed\x1b[0m\n`)
 process.exit(failures ? 1 : 0)

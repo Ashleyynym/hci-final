@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../icons'
 import { back, navigate } from '../router'
-import { COMMON_TRADE_OPTIONS, CONDITIONS, GOOD_CATEGORIES, PICKUP_AREAS, SERVICE_CATEGORIES } from '../seed'
+import { COMMON_TRADE_OPTIONS, CONDITION_DESCRIPTIONS, CONDITIONS, GOOD_CATEGORIES, SERVICE_CATEGORIES } from '../seed'
 import { useActions, useStore } from '../store'
 import type { AcceptKind, Condition, Frequency, ItemType, Post, PostKind } from '../types'
-import { ChipEditor, Segment, Sheet, Thumb, useToast } from '../ui'
+import { ChipEditor, Segment, Sheet, Thumb, cleanRequestTitle, useToast } from '../ui'
 
 const LIBRARY = [
   'lamp', 'chair', 'bike', 'bike-parked', 'books', 'books-row', 'headphones', 'laptop', 'fridge', 'backpack', 'clothes', 'plant',
@@ -51,17 +51,18 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
 
   const [kind, setKind] = useState<PostKind>(editing?.kind || initialKind || 'listing')
   const [type, setType] = useState<ItemType>(editing?.type || initialType || 'good')
-  const [title, setTitle] = useState(editing?.title || '')
+  const [title, setTitle] = useState(editing
+    ? editing.kind === 'request' ? cleanRequestTitle(editing.title) : editing.title
+    : '')
   const [description, setDescription] = useState(editing?.description || '')
   const [category, setCategory] = useState(editing?.category || '')
   const [images, setImages] = useState<string[]>(editing?.images || [])
   const [condition, setCondition] = useState<Condition>((editing?.condition as Condition) || 'Good')
-  const [pickupArea, setPickupArea] = useState(editing?.pickupArea || '')
-  const [campus, setCampus] = useState(me.campus)
   const [frequency, setFrequency] = useState<Frequency>(editing?.frequency || 'one-time')
   const [acceptKind, setAcceptKind] = useState<AcceptKind>(editing?.acceptKind || 'both')
   const [social, setSocial] = useState(editing?.social || '')
   const [tradeOptions, setTradeOptions] = useState<string[]>(editing?.tradeOptions || [])
+  const [customRequestTypes, setCustomRequestTypes] = useState<Record<string, ItemType | ''>>({})
   const [openToOther, setOpenToOther] = useState(editing?.openToOther ?? true)
   const [hasDeadline, setHasDeadline] = useState(!!editing?.neededBy)
   const [neededBy, setNeededBy] = useState(editing?.neededBy || '')
@@ -74,34 +75,51 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
 
   const categories = type === 'good' ? GOOD_CATEGORIES : SERVICE_CATEGORIES
   const isListing = kind === 'listing'
+  const normalizeRequestTitle = (value: string) => cleanRequestTitle(value).toLocaleLowerCase()
+  const openRequests = state.posts.filter(p => p.ownerId === me.id && p.kind === 'request' && p.status === 'open')
+  const openRequestFor = (value: string) =>
+    openRequests.find(p => normalizeRequestTitle(p.title) === normalizeRequestTitle(value))
+  const hasOpenRequest = (value: string) => !!openRequestFor(value)
+  const customTradeOptions = isListing ? tradeOptions.filter(value => !hasOpenRequest(value)) : []
+  const requestTypeForCustomOption = (value: string): ItemType | undefined => {
+    if (acceptKind === 'goods') return 'good'
+    if (acceptKind === 'services') return 'service'
+    return customRequestTypes[value] || undefined
+  }
+  const myOpenRequestTitles = [...new Set(openRequests
+    .filter(p => acceptKind === 'both' || p.type === (acceptKind === 'goods' ? 'good' : 'service'))
+    .map(p => cleanRequestTitle(p.title)))]
 
   const errors = useMemo(() => {
     const e: string[] = []
     if (!title.trim()) e.push('Add a title')
     if (!description.trim()) e.push('Add a description')
     if (!category) e.push('Pick a category')
-    if (isListing && type === 'good' && !pickupArea) e.push('Pick a pickup area')
+    if (isListing && type === 'good' && images.length === 0) e.push('Add at least one photo')
+    if (isListing && acceptKind === 'both' &&
+      tradeOptions.some(value => !hasOpenRequest(value) && !customRequestTypes[value])) {
+      e.push('Choose whether each added exchange item is a good or service')
+    }
+    if (isListing && acceptKind !== 'both' && tradeOptions.some(value => {
+      const request = openRequestFor(value)
+      return request && request.type !== (acceptKind === 'goods' ? 'good' : 'service')
+    })) {
+      e.push('Remove requests that do not match the type you accept')
+    }
     return e
-  }, [title, description, category, isListing, type, pickupArea])
-
-  const autofill = () => {
-    setCampus(me.campus)
-    if (type === 'service' && me.instagram) setSocial(me.instagram)
-    if (type === 'good' && isListing) setPickupArea(me.homeArea)
-    if (!description.trim() && isListing && type === 'service') setDescription(me.bio)
-    setAutofilled(true)
-    toast('Filled in from your profile — you can still edit it')
-  }
+  }, [title, description, category, isListing, type, images, acceptKind, tradeOptions, customRequestTypes, openRequests])
 
   // past posts first: those are the ones worth relisting
   const myPosts = state.posts
     .filter(p => p.ownerId === me.id)
     .sort((a, b) => Number(a.status === 'live' || a.status === 'open') - Number(b.status === 'live' || b.status === 'open'))
-
   const copyFrom = (p: Post) => {
-    setKind(p.kind); setType(p.type); setTitle(p.title); setDescription(p.description)
+    setKind(p.kind); setType(p.type)
+    setTitle(p.kind === 'request' ? cleanRequestTitle(p.title) : p.title)
+    setDescription(p.description)
     setImages(p.images); setTradeOptions(p.tradeOptions); setOpenToOther(p.openToOther)
-    setCondition((p.condition as Condition) || 'Good'); setPickupArea(p.pickupArea || me.homeArea)
+    setCustomRequestTypes({})
+    setCondition((p.condition as Condition) || 'Good')
     setFrequency(p.frequency || 'one-time'); setAcceptKind(p.acceptKind || 'both')
     setSocial(p.social || (p.type === 'service' ? me.instagram || '' : ''))
     setHasDeadline(false); setNeededBy('')
@@ -119,24 +137,40 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
 
   const submit = () => {
     if (errors.length) { toast(errors[0]); return }
+    const autoRequests = customTradeOptions.flatMap(option => {
+      const requestType = requestTypeForCustomOption(option)
+      if (!requestType) return []
+      return [{
+        kind: 'request' as const,
+        type: requestType,
+        title: option,
+        description: `Looking for ${option}.`,
+        category: 'Other',
+        images: [],
+        tradeOptions: [],
+        openToOther: true,
+        status: 'open' as const,
+        neededBy: null,
+      }]
+    })
     const payload = {
       kind, type, title: title.trim(), description: description.trim(), category,
       images,
       tradeOptions, openToOther,
       ...(isListing
         ? {
-          frequency, acceptKind,
-          ...(type === 'good' ? { condition, pickupArea } : { social: social.trim() || undefined }),
+          frequency: type === 'good' ? 'one-time' as const : frequency, acceptKind,
+          ...(type === 'good' ? { condition } : { social: social.trim() || undefined }),
           status: 'live' as const,
         }
         : { neededBy: hasDeadline && neededBy ? neededBy : null, status: 'open' as const }),
     }
     if (editing) {
-      actions.updatePost(editing.id, payload as any)
+      actions.updatePost(editing.id, payload as any, autoRequests)
       toast('Changes saved')
       navigate(`/p/${editing.id}`)
     } else {
-      const id = actions.createPost(payload as any)
+      const id = actions.createPost(payload as any, autoRequests)
       const successRoute = returnTo
         ? `/published/${id}?returnTo=${encodeURIComponent(returnTo)}`
         : `/published/${id}`
@@ -155,7 +189,10 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
         <Segment
           value={kind}
           onChange={(v: PostKind) => !editing && setKind(v)}
-          options={[{ value: 'listing', label: 'Listing' }, { value: 'request', label: 'Request' }]}
+          options={[
+            { value: 'listing', label: <><Icon name="layers" /> Listing</> },
+            { value: 'request', label: <><Icon name="help" /> Request</> },
+          ]}
         />
       </div>
       <div style={{ marginBottom: 14 }}>
@@ -187,7 +224,7 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
       <div className="field">
         <label htmlFor="f-title">Title <span className="req">*</span></label>
         <input id="f-title" type="text" value={title} onChange={e => setTitle(e.target.value)}
-          placeholder={kind === 'request' ? 'Looking for a desk chair' : type === 'good' ? 'Desk lamp' : 'Gel manicures'} />
+          placeholder={kind === 'request' ? 'Guitar' : type === 'good' ? 'Desk lamp' : 'Gel manicures'} />
       </div>
 
       <div className="field">
@@ -205,7 +242,11 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
       </div>
 
       <div className="field">
-        <div className="fieldlabel">{type === 'service' && isListing ? 'Work samples (optional)' : 'Photos (optional)'}</div>
+        <div className="fieldlabel">
+          {type === 'service' && isListing
+            ? 'Work samples (optional)'
+            : isListing && type === 'good' ? <>Photos <span className="req">*</span></> : 'Photos (optional)'}
+        </div>
         <div className="photo-row">
           {images.map((im, i) => (
             <div key={i} className="photo-pick on">
@@ -232,21 +273,20 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
       </div>
 
       {isListing && type === 'good' && (
-        <>
-          <div className="field">
-            <label htmlFor="f-cond">Condition <span className="req">*</span></label>
-            <select id="f-cond" className="full" value={condition} onChange={e => setCondition(e.target.value as Condition)}>
-              {CONDITIONS.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
+        <div className="field">
+          <div className="fieldlabel">Condition <span className="req">*</span></div>
+          <div className="condition-options" role="radiogroup" aria-label="Condition">
+            {CONDITIONS.map(c => (
+              <label key={c} className={`condition-option ${condition === c ? 'selected' : ''}`}>
+                <input type="radio" name="condition" value={c} checked={condition === c} onChange={() => setCondition(c)} />
+                <span>
+                  <span className="strong">{c}</span>
+                  <span className="tiny muted" style={{ display: 'block', marginTop: 2 }}>{CONDITION_DESCRIPTIONS[c]}</span>
+                </span>
+              </label>
+            ))}
           </div>
-          <div className="field">
-            <label htmlFor="f-area">Pickup area <span className="req">*</span></label>
-            <select id="f-area" className="full" value={pickupArea} onChange={e => setPickupArea(e.target.value)}>
-              <option value="">Choose an area</option>
-              {PICKUP_AREAS.map(a => <option key={a} value={a}>{a}</option>)}
-            </select>
-          </div>
-        </>
+        </div>
       )}
 
       {isListing && (
@@ -260,12 +300,14 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
                 { value: 'both', label: 'Both' },
               ]} />
           </div>
-          <div className="field">
-            <div className="fieldlabel">Frequency <span className="req">*</span></div>
-            <Segment value={frequency} onChange={(v: Frequency) => setFrequency(v)}
-              options={[{ value: 'one-time', label: 'One-time' }, { value: 'recurring', label: 'Recurring' }]} />
-            <div className="hint">Recurring offers stay live after a completed trade.</div>
-          </div>
+          {type === 'service' && (
+            <div className="field">
+              <div className="fieldlabel">Frequency <span className="req">*</span></div>
+              <Segment value={frequency} onChange={(v: Frequency) => setFrequency(v)}
+                options={[{ value: 'one-time', label: 'One-time' }, { value: 'recurring', label: 'Recurring' }]} />
+              <div className="hint">Recurring offers stay live after a completed trade.</div>
+            </div>
+          )}
         </>
       )}
 
@@ -290,19 +332,66 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
         <div className="fieldlabel">
           {kind === 'request' ? 'What can you offer?' : 'What would you accept in exchange?'}
         </div>
-        <ChipEditor value={tradeOptions} onChange={setTradeOptions} suggestions={COMMON_TRADE_OPTIONS}
-          placeholder={kind === 'request' ? 'e.g. Textbooks' : 'e.g. Meal swipe'} />
-        <label className="radio" style={{ marginTop: 8 }}>
-          <input type="checkbox" checked={openToOther} onChange={e => setOpenToOther(e.target.checked)} />
-          I am open to other offers too
-        </label>
+        {isListing && myOpenRequestTitles.length > 0 && (
+          <div className="hint" style={{ marginBottom: 8 }}>Choose one or more of your open requests:</div>
+        )}
+        {isListing && myOpenRequestTitles.length === 0 && (
+          <div className="hint" style={{ marginBottom: 8 }}>Create a request first, or add another option below.</div>
+        )}
+        <ChipEditor
+          value={tradeOptions}
+          onChange={setTradeOptions}
+          suggestions={isListing ? myOpenRequestTitles : COMMON_TRADE_OPTIONS}
+          placeholder={kind === 'request' ? 'e.g. Textbooks' : 'Add another thing'}
+        />
+        {isListing && customTradeOptions.length > 0 && (
+          <div className="stack" style={{ gap: 8, marginTop: 10 }}>
+            {acceptKind === 'both'
+              ? customTradeOptions.map(option => (
+                <label key={option} className="row tiny">
+                  <span style={{ flex: 1 }}>{option} — add request as</span>
+                  <select
+                    className="full"
+                    aria-label={`Request type for ${option}`}
+                    value={customRequestTypes[option] || ''}
+                    onChange={e => setCustomRequestTypes(prev => ({
+                      ...prev,
+                      [option]: e.target.value as ItemType | '',
+                    }))}
+                    style={{ maxWidth: 130 }}
+                  >
+                    <option value="">Choose type</option>
+                    <option value="good">Good</option>
+                    <option value="service">Service</option>
+                  </select>
+                </label>
+              ))
+              : <div className="hint">
+                Each added option will also create an open {acceptKind === 'goods' ? 'good' : 'service'} request on your profile.
+              </div>}
+          </div>
+        )}
       </div>
 
-      <div className="field">
-        <label htmlFor="f-campus">Campus</label>
-        <input id="f-campus" type="text" value={campus} onChange={e => setCampus(e.target.value)} />
-        <div className="hint">From your profile · editable</div>
-      </div>
+      <label className="card row" style={{
+        cursor: 'pointer',
+        background: openToOther ? 'var(--accent-soft)' : 'var(--card)',
+        borderColor: openToOther ? 'var(--accent)' : undefined,
+      }}>
+        <input
+          type="checkbox"
+          checked={openToOther}
+          onChange={e => setOpenToOther(e.target.checked)}
+          style={{ width: 20, height: 20, accentColor: 'var(--accent)', flexShrink: 0 }}
+        />
+        <span style={{ flex: 1 }}>
+          <span className="strong">Open to other offers</span>
+          <span className="tiny muted" style={{ display: 'block', marginTop: 3 }}>
+            Invite people to suggest a different swap.
+          </span>
+        </span>
+        <span className={`chip ${openToOther ? 'accent' : ''}`}>{openToOther ? 'On' : 'Optional'}</span>
+      </label>
 
       {errors.length > 0 && (
         <div className="banner warn">Before publishing: {errors.join(' · ')}</div>
@@ -315,9 +404,6 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
 
       <Sheet open={relistOpen} onClose={() => setRelistOpen(false)} title="Relist from profile">
         <div className="sheet-list">
-          <button className="item" onClick={() => { autofill(); setRelistOpen(false) }}>
-            <Icon name="user" /> Just fill in my profile details
-          </button>
           {myPosts.map(p => (
             <button key={p.id} className="item" onClick={() => copyFrom(p)}>
               <Thumb post={p} size="xs" />

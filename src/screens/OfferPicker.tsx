@@ -26,8 +26,8 @@ export default function OfferPicker({ convId, userId, preselectId }: { convId: s
     ...new Set([...(current.map(i => i.postId).filter(Boolean) as string[]), ...preselected]),
   ])
   const [custom, setCustom] = useState('')
-  const [extras, setExtras] = useState<TradeItem[]>(current.filter(i => !i.postId))
-  const [type, setType] = useState<ItemType>('good')
+  const [extras, setExtras] = useState<TradeItem[]>(mine ? current.filter(i => !i.postId) : [])
+  const [type, setType] = useState<ItemType>(() => state.posts.find(p => p.id === preselectId)?.type || 'good')
   const [q, setQ] = useState('')
 
   const listings = useMemo(() => state.posts.filter(p =>
@@ -35,6 +35,17 @@ export default function OfferPicker({ convId, userId, preselectId }: { convId: s
     (!q.trim() || p.title.toLowerCase().includes(q.toLowerCase()))), [state.posts, userId, type, q])
 
   if (!conv || !owner) return <Empty icon="alert" title="Nothing to pick from" />
+  if (conv.trade.status === 'completed' || conv.trade.archiveReason) {
+    return (
+      <>
+        <div className="topbar">
+          <button className="iconbtn" onClick={() => navigate(`/c/${convId}`)} aria-label="Back to conversation"><Icon name="back" /></button>
+          <h1 style={{ fontSize: 18 }}>Offer archived</h1>
+        </div>
+        <Empty icon="folder" title="This offer is archived" note="Archived offers can no longer be changed." />
+      </>
+    )
+  }
 
   const toggle = (p: Post) =>
     setSelected(prev => prev.includes(p.id) ? prev.filter(x => x !== p.id) : [...prev, p.id])
@@ -46,7 +57,7 @@ export default function OfferPicker({ convId, userId, preselectId }: { convId: s
       const p = state.posts.find(x => x.id === id)!
       return { id: uid('ti'), label: p.title, postId: p.id, detail: `Listing · ${p.frequency === 'recurring' ? 'Recurring' : 'One-time'}` }
     })
-    actions.setTradeItems(convId, userId, [...fromListings, ...extras])
+    actions.setTradeItems(convId, userId, [...fromListings, ...(mine ? extras : [])])
     toast(`Added to the offer`)
     navigate(`/c/${convId}/offer`, { replace: true })
   }
@@ -101,33 +112,37 @@ export default function OfferPicker({ convId, userId, preselectId }: { convId: s
       </div>
 
       {listings.length === 0 && !mine && (
-        <Empty icon="box" title={`No live ${type === 'good' ? 'goods' : 'services'}`} note="Try the other tab, or add something else below." />
+        <Empty icon="box" title={`No live ${type === 'good' ? 'goods' : 'services'}`} note="Try the other tab or check back when they have more listings." />
       )}
 
-      <div className="section-title">Something else</div>
-      <div className="tiny muted" style={{ marginBottom: 8 }}>
-        For things that are not listings, like a meal swipe or a coffee.
-      </div>
-      <div className="chips" style={{ marginBottom: 8 }}>
-        {extras.map(e => (
-          <span key={e.id} className="chip accent">
-            {e.label}
-            <button aria-label={`Remove ${e.label}`} onClick={() => setExtras(extras.filter(x => x.id !== e.id))}><Icon name="x" /></button>
-          </span>
-        ))}
-      </div>
-      <div className="row">
-        <input type="text" value={custom} onChange={e => setCustom(e.target.value)} placeholder="e.g. Meal swipe" aria-label="Custom trade item"
-          onKeyDown={e => {
-            if (e.key === 'Enter' && custom.trim()) {
-              setExtras([...extras, { id: uid('ti'), label: custom.trim(), detail: 'Custom offer' }]); setCustom('')
-            }
-          }} />
-        <button className="btn sm" disabled={!custom.trim()}
-          onClick={() => { setExtras([...extras, { id: uid('ti'), label: custom.trim(), detail: 'Custom offer' }]); setCustom('') }}>
-          Add
-        </button>
-      </div>
+      {mine && (
+        <>
+          <div className="section-title">Something else</div>
+          <div className="tiny muted" style={{ marginBottom: 8 }}>
+            For a custom offer that does not have its own listing yet.
+          </div>
+          <div className="chips" style={{ marginBottom: 8 }}>
+            {extras.map(e => (
+              <span key={e.id} className="chip accent">
+                {e.label}
+                <button aria-label={`Remove ${e.label}`} onClick={() => setExtras(extras.filter(x => x.id !== e.id))}><Icon name="x" /></button>
+              </span>
+            ))}
+          </div>
+          <div className="row">
+            <input type="text" value={custom} onChange={e => setCustom(e.target.value)} placeholder="e.g. Desk lamp" aria-label="Custom trade item"
+              onKeyDown={e => {
+                if (e.key === 'Enter' && custom.trim()) {
+                  setExtras([...extras, { id: uid('ti'), label: custom.trim(), detail: 'Custom offer' }]); setCustom('')
+                }
+              }} />
+            <button className="btn sm" disabled={!custom.trim()}
+              onClick={() => { setExtras([...extras, { id: uid('ti'), label: custom.trim(), detail: 'Custom offer' }]); setCustom('') }}>
+              Add
+            </button>
+          </div>
+        </>
+      )}
 
       <div style={{ height: 16 }} />
       <button className="btn primary block" onClick={save}>

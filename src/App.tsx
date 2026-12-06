@@ -14,7 +14,7 @@ import Profile, { PublicProfile } from './screens/Profile'
 import PublishSuccess from './screens/PublishSuccess'
 import Requests from './screens/Requests'
 import Settings from './screens/Settings'
-import Trades, { WishlistsScreen } from './screens/Trades'
+import Trades from './screens/Trades'
 import {
   AllSet, ArrangeMeetup, ConfirmReceipt, CreateOffer, MeetupConfirmed, MeetupSent, OfferSent, RateUser, TradeAccepted,
 } from './screens/TradeFlow'
@@ -48,7 +48,6 @@ function Screen() {
     case 'profile': return <Profile key={route.query.get('tab') || 'listings'} tab={(route.query.get('tab') as any) || undefined} />
     case 'favorites': return <Favorites />
     case 'trades': return <Trades />
-    case 'wishlists': return <WishlistsScreen />
     case 'settings': return <Settings />
     case 'p': return <PostDetail key={route.raw} postId={second} returnTo={route.query.get('returnTo') || undefined} />
     case 'published': return <PublishSuccess key={route.raw} postId={second} returnTo={route.query.get('returnTo') || undefined} />
@@ -65,7 +64,7 @@ function Screen() {
         case 'receipt': return <ConfirmReceipt convId={second} />
         case 'rate': return <RateUser key={second} convId={second} />
         case 'done': return <AllSet convId={second} />
-        default: return <ConversationScreen key={second} convId={second} />
+        default: return <ConversationScreen key={second} convId={second} hidePostTitle={route.query.get('source') === 'profile'} />
       }
     default: return <Listings />
   }
@@ -91,7 +90,8 @@ export default function App() {
   const activeTab =
     head === 'favorites' ? 'listings'
       : head === 'c' ? 'inbox'
-        : head === 'u' || head === 'settings' || head === 'trades' || head === 'wishlists' ? 'profile'
+        : head === 'u' ? ''
+          : head === 'settings' || head === 'trades' ? 'profile'
           : head === 'p' ? '' : head
 
   return (

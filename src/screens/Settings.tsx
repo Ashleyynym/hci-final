@@ -11,14 +11,14 @@ export default function Settings() {
   const actions = useActions()
   const toast = useToast()
   const [name, setName] = useState(me.name)
-  const [campus, setCampus] = useState(me.campus)
-  const [homeArea, setHomeArea] = useState(me.homeArea)
+  const [classYear, setClassYear] = useState(me.classYear)
+  const [major, setMajor] = useState(me.major)
   const [bio, setBio] = useState(me.bio)
   const [instagram, setInstagram] = useState(me.instagram || '')
   const [color, setColor] = useState(me.color)
 
   const save = () => {
-    actions.saveProfile({ name, campus, homeArea, bio, instagram: instagram.trim() || undefined, color })
+    actions.saveProfile({ name, classYear: classYear.trim(), major: major.trim(), bio: bio.trim(), instagram: instagram.trim() || undefined, color })
     toast('Profile saved')
   }
 
@@ -31,7 +31,6 @@ export default function Settings() {
 
       <div className="sheet-list card" style={{ padding: '2px 12px' }}>
         <button className="item" onClick={() => navigate('/trades')}><Icon name="swap" /> Trade history<span style={{ flex: 1 }} /><Icon name="chevronRight" /></button>
-        <button className="item" onClick={() => navigate('/wishlists')}><Icon name="star" /> Wishlists<span style={{ flex: 1 }} /><Icon name="chevronRight" /></button>
         <button className="item" onClick={() => navigate('/favorites')}><Icon name="heart" /> Favorites<span style={{ flex: 1 }} /><Icon name="chevronRight" /></button>
       </div>
 
@@ -48,10 +47,9 @@ export default function Settings() {
         <div className="hint">Your avatar shows your initials.</div>
       </div>
       <div className="field"><label htmlFor="s-name">Name</label><input id="s-name" type="text" value={name} onChange={e => setName(e.target.value)} /></div>
-      <div className="field"><label htmlFor="s-campus">Campus</label><input id="s-campus" type="text" value={campus} onChange={e => setCampus(e.target.value)} /></div>
-      <div className="field"><label htmlFor="s-area">Usual pickup area</label><input id="s-area" type="text" value={homeArea} onChange={e => setHomeArea(e.target.value)} />
-        <div className="hint">Used when you autofill a listing.</div></div>
-      <div className="field"><label htmlFor="s-bio">Bio</label><textarea id="s-bio" value={bio} onChange={e => setBio(e.target.value)} /></div>
+      <div className="field"><label htmlFor="s-class-year">Class year</label><input id="s-class-year" type="text" value={classYear} onChange={e => setClassYear(e.target.value)} placeholder="e.g. 2028" /></div>
+      <div className="field"><label htmlFor="s-major">Major</label><input id="s-major" type="text" value={major} onChange={e => setMajor(e.target.value)} placeholder="e.g. Biology" /></div>
+      <div className="field"><label htmlFor="s-bio">Bio</label><textarea id="s-bio" value={bio} onChange={e => setBio(e.target.value)} placeholder="A little about you" /></div>
       <div className="field"><label htmlFor="s-ig">Instagram (optional)</label><input id="s-ig" type="text" value={instagram} onChange={e => setInstagram(e.target.value)} placeholder="yourhandle" /></div>
       <button className="btn primary block" onClick={save}>Save profile</button>
 
@@ -71,7 +69,7 @@ export default function Settings() {
           <Avatar student={s} />
           <div style={{ flex: 1 }}>
             <div className="strong">{s.name}</div>
-            <div className="tiny muted">{s.campus} · <Icon name="star" fill /> {rating(s).toFixed(1)} · {s.successfulTrades} trades</div>
+            <div className="tiny muted"><Icon name="star" fill /> {rating(s).toFixed(1)} · {s.successfulTrades} trades</div>
           </div>
           {s.id === me.id && <span className="chip accent">Signed in</span>}
         </button>

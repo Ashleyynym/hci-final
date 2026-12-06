@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../icons'
 import { ListingCard, ServiceRowCard } from '../components'
-import { navigate } from '../router'
+import { navigate, useRoute } from '../router'
 import { GOOD_CATEGORIES, SERVICE_CATEGORIES, CONDITIONS } from '../seed'
 import { useStore } from '../store'
 import { queryListings } from '../logic'
@@ -14,27 +14,24 @@ const SORTS: Sort[] = ['Newest first', 'Oldest first', 'A to Z']
 
 export default function Listings() {
   const { state } = useStore()
+  const route = useRoute()
   const [tab, setTab] = useState<ItemType>('good')
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(route.query.get('q') || '')
   const [category, setCategory] = useState('')
   const [condition, setCondition] = useState('')
   const [frequency, setFrequency] = useState('')
-  const [exchange, setExchange] = useState('')
   const [sort, setSort] = useState<string>('Newest first')
 
-  const exchangeOptions = useMemo(() => {
-    const set = new Set<string>()
-    state.posts.filter(p => p.kind === 'listing' && p.status === 'live' && p.type === tab)
-      .forEach(p => p.tradeOptions.forEach(t => set.add(t)))
-    return [...set].sort()
-  }, [state.posts, tab])
+  useEffect(() => {
+    setQ(route.parts[0] === 'listings' ? route.query.get('q') || '' : '')
+  }, [route.raw])
 
   const results = useMemo(
-    () => queryListings(state, { type: tab, q, category, condition, frequency, exchange, sort }),
-    [state, tab, q, category, condition, frequency, exchange, sort])
+    () => queryListings(state, { type: tab, q, category, condition, frequency, sort }),
+    [state, tab, q, category, condition, frequency, sort])
 
-  const clear = () => { setCategory(''); setCondition(''); setFrequency(''); setExchange('') }
-  const anyFilter = category || condition || frequency || exchange
+  const clear = () => { setCategory(''); setCondition(''); setFrequency('') }
+  const anyFilter = category || condition || frequency
 
   return (
     <>
@@ -65,7 +62,6 @@ export default function Listings() {
         {tab === 'good'
           ? <SelectPill value={condition} onChange={setCondition} placeholder="Condition" options={[...CONDITIONS]} />
           : <SelectPill value={frequency} onChange={setFrequency} placeholder="Frequency" options={['one-time', 'recurring']} />}
-        <SelectPill value={exchange} onChange={setExchange} placeholder="Exchange" options={exchangeOptions} />
         {anyFilter ? <button className="chip lg" onClick={clear}>Clear</button> : null}
       </div>
 

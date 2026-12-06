@@ -12,7 +12,7 @@ export const nowISO = () => new Date().toISOString()
 export const rating = (s: Student) => (s.ratingCount ? s.ratingSum / s.ratingCount : 0)
 
 export function ensureUserData(d: AppState, id: ID): UserData {
-  if (!d.userData[id]) d.userData[id] = { saved: [], groups: [], wishlists: [] }
+  if (!d.userData[id]) d.userData[id] = { saved: [], groups: [] }
   return d.userData[id]
 }
 
@@ -31,7 +31,7 @@ export type InboxTab = 'active' | 'accepted' | 'archived'
 
 /** Which inbox tab a conversation belongs to. */
 export function inboxTab(c: Conversation): InboxTab {
-  if (c.trade.status === 'completed') return 'archived'
+  if (c.trade.status === 'completed' || c.trade.archiveReason) return 'archived'
   if (c.trade.proposal?.status === 'accepted') return 'accepted'
   return 'active'
 }
@@ -40,6 +40,8 @@ export function inboxTab(c: Conversation): InboxTab {
 export function tradeBadge(c: Conversation, meId: ID): string {
   const t = c.trade
   if (t.status === 'completed') return 'Completed'
+  if (t.archiveReason === 'declined') return 'Declined'
+  if (t.archiveReason === 'cancelled') return 'Cancelled'
   const p = t.proposal
   if (!p) return ''
   if (p.status === 'accepted') {
@@ -141,13 +143,51 @@ export const L = {
     if (s) Object.assign(s, patch)
   },
 
-  createPost(d: AppState, post: Omit<Post, 'id' | 'ownerId' | 'createdAt'>, id: ID) {
-    d.posts.unshift({ ...post, id, ownerId: d.currentUserId, createdAt: nowISO() } as Post)
+  createPost(
+    d: AppState,
+    post: Omit<Post, 'id' | 'ownerId' | 'createdAt'>,
+    id: ID,
+    autoRequests: { id: ID; post: Omit<Post, 'id' | 'ownerId' | 'createdAt'> }[] = [],
+  ) {
+    const now = nowISO()
+    const listing = post.kind === 'listing' && post.type === 'good'
+      ? { ...post, frequency: 'one-time' as const }
+      : post
+    const created = [{ ...listing, id, ownerId: d.currentUserId, createdAt: now } as Post]
+    for (const request of autoRequests) {
+      const title = request.post.title.trim().replace(/^looking\s+for\s+/i, '').toLocaleLowerCase()
+      const alreadyOpen = d.posts.some(p =>
+        p.ownerId === d.currentUserId && p.kind === 'request' && p.status === 'open' &&
+        p.title.trim().replace(/^looking\s+for\s+/i, '').toLocaleLowerCase() === title)
+      if (!alreadyOpen) created.push({ ...request.post, id: request.id, ownerId: d.currentUserId, createdAt: now } as Post)
+    }
+    d.posts.unshift(...created)
   },
 
-  updatePost(d: AppState, id: ID, patch: Partial<Post>) {
+  updatePost(
+    d: AppState,
+    id: ID,
+    patch: Partial<Post>,
+    autoRequests: { id: ID; post: Omit<Post, 'id' | 'ownerId' | 'createdAt'> }[] = [],
+  ) {
     const p = d.posts.find(x => x.id === id)
-    if (p) Object.assign(p, patch)
+    if (p) {
+      const next = { ...p, ...patch }
+      const normalizedPatch = next.kind === 'listing' && next.type === 'good'
+        ? { ...patch, frequency: 'one-time' as const }
+        : patch
+      Object.assign(p, normalizedPatch)
+    }
+    const now = nowISO()
+    for (const request of autoRequests) {
+      const title = request.post.title.trim().replace(/^looking\s+for\s+/i, '').toLocaleLowerCase()
+      const alreadyOpen = d.posts.some(x =>
+        x.ownerId === d.currentUserId && x.kind === 'request' && x.status === 'open' &&
+        x.title.trim().replace(/^looking\s+for\s+/i, '').toLocaleLowerCase() === title)
+      if (!alreadyOpen) {
+        d.posts.unshift({ ...request.post, id: request.id, ownerId: d.currentUserId, createdAt: now } as Post)
+      }
+    }
   },
 
   setStatus(d: AppState, id: ID, status: Post['status'], touch = false) {
@@ -165,8 +205,18 @@ export const L = {
   toggleSave(d: AppState, postId: ID, groupId: ID | null = null) {
     const u = ensureUserData(d, d.currentUserId)
     const i = u.saved.findIndex(s => s.postId === postId)
+    if (d.posts.find(p => p.id === postId)?.kind === 'request') {
+      if (i >= 0) u.saved.splice(i, 1)
+      return
+    }
     if (i >= 0) u.saved.splice(i, 1)
     else u.saved.unshift({ postId, groupId, savedAt: nowISO() })
+  },
+
+  removeRequestFavorites(d: AppState) {
+    for (const u of Object.values(d.userData)) {
+      u.saved = u.saved.filter(saved => d.posts.find(p => p.id === saved.postId)?.kind !== 'request')
+    }
   },
 
   moveSaved(d: AppState, postId: ID, groupId: ID | null) {
@@ -190,28 +240,6 @@ export const L = {
     const u = ensureUserData(d, d.currentUserId)
     u.groups = u.groups.filter(g => g.id !== id)
     u.saved.forEach(s => { if (s.groupId === id) s.groupId = null })
-  },
-
-  addWishlist(d: AppState, id: ID, name: string) { ensureUserData(d, d.currentUserId).wishlists.push({ id, name, items: [] }) },
-
-  deleteWishlist(d: AppState, id: ID) {
-    const u = ensureUserData(d, d.currentUserId)
-    u.wishlists = u.wishlists.filter(w => w.id !== id)
-  },
-
-  addWishlistItem(d: AppState, listId: ID, itemId: ID, text: string, note?: string) {
-    const w = ensureUserData(d, d.currentUserId).wishlists.find(x => x.id === listId)
-    if (w) w.items.push({ id: itemId, text, note, done: false })
-  },
-
-  toggleWishlistItem(d: AppState, listId: ID, itemId: ID) {
-    const it = ensureUserData(d, d.currentUserId).wishlists.find(x => x.id === listId)?.items.find(i => i.id === itemId)
-    if (it) it.done = !it.done
-  },
-
-  removeWishlistItem(d: AppState, listId: ID, itemId: ID) {
-    const w = ensureUserData(d, d.currentUserId).wishlists.find(x => x.id === listId)
-    if (w) w.items = w.items.filter(i => i.id !== itemId)
   },
 
   /** Returns the id of the conversation tied to this post, creating it if new. */
@@ -245,13 +273,14 @@ export const L = {
 
   setTradeItems(d: AppState, convId: ID, userId: ID, items: TradeItem[]) {
     const c = d.conversations.find(x => x.id === convId)
-    if (c) c.trade.offers[userId] = items
+    if (c && c.trade.status !== 'completed' && !c.trade.archiveReason) c.trade.offers[userId] = items
   },
 
   sendProposal(d: AppState, convId: ID, proposalId: ID, msgId: ID) {
     const c = d.conversations.find(x => x.id === convId)
     if (!c) return
     const me = d.students.find(s => s.id === d.currentUserId)
+    if (c.trade.archiveReason || c.trade.status === 'completed') return
     if (c.trade.proposal) c.trade.history.push(c.trade.proposal)
     c.trade.proposal = {
       id: proposalId, by: d.currentUserId, at: nowISO(), status: 'pending',
@@ -262,23 +291,26 @@ export const L = {
 
   respondProposal(d: AppState, convId: ID, accept: boolean, msgId: ID) {
     const c = d.conversations.find(x => x.id === convId)
-    if (!c || !c.trade.proposal) return
+    if (!c || !c.trade.proposal || c.trade.status === 'completed' || c.trade.archiveReason) return
     const me = d.students.find(s => s.id === d.currentUserId)
     c.trade.proposal.status = accept ? 'accepted' : 'declined'
     c.messages.push({ id: msgId, senderId: 'system', text: `${me?.name} ${accept ? 'accepted' : 'declined'} the trade.`, at: nowISO() })
     if (!accept) {
       c.trade.history.push(c.trade.proposal)
       c.trade.proposal = null
+      c.trade.archiveReason = 'declined'
     }
   },
 
   /** The sender pulls back an offer that has not been answered yet. */
   withdrawProposal(d: AppState, convId: ID, msgId: ID) {
     const c = d.conversations.find(x => x.id === convId)
-    if (!c || !c.trade.proposal || c.trade.proposal.status !== 'pending') return
+    if (!c || !c.trade.proposal || c.trade.proposal.status !== 'pending' || c.trade.archiveReason) return
     const me = d.students.find(s => s.id === d.currentUserId)
+    c.trade.proposal.status = 'cancelled'
     c.trade.history.push(c.trade.proposal)
     c.trade.proposal = null
+    c.trade.archiveReason = 'cancelled'
     c.messages.push({ id: msgId, senderId: 'system', text: `${me?.name} cancelled the trade offer.`, at: nowISO() })
   },
 
@@ -340,7 +372,7 @@ export const L = {
       if (!p) continue
       if (p.kind === 'request') { p.status = 'closed'; continue }
       // one-time listings move to Past listings; recurring stay live for future exchanges
-      if (p.frequency === 'one-time' && p.status === 'live') p.status = 'traded'
+      if ((p.type === 'good' || p.frequency === 'one-time') && p.status === 'live') p.status = 'traded'
     }
   },
 

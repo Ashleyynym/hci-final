@@ -31,7 +31,7 @@ export function CreateOffer({ convId }: { convId: string }) {
   const myItems = conv.trade.offers[me] || []
   const theirItems = conv.trade.offers[otherId] || []
   const p = conv.trade.proposal
-  const settled = p?.status === 'accepted' || conv.trade.status === 'completed'
+  const settled = p?.status === 'accepted' || conv.trade.status === 'completed' || !!conv.trade.archiveReason
   const isCounter = p?.status === 'pending' && p.by !== me
   const isEdit = p?.status === 'pending' && p.by === me
 

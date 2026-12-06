@@ -1,31 +1,80 @@
-import React, { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon, StarRow } from '../icons'
-import { ListingCard, RequestCard } from '../components'
+import { ListingCard, RequestCard, ServiceRowCard } from '../components'
 import { back, navigate, withReturnTo } from '../router'
-import { otherParty, rating, useActions, useMyData, useStore } from '../store'
-import type { ItemType } from '../types'
+import { otherParty, rating, useActions, useStore } from '../store'
+import type { ItemType, Student } from '../types'
 import {
-  Avatar, Empty, Segment, Sheet, Thumb, deadlineLabel, fmtDateLong, fmtTime, relTime, useToast,
+  Avatar, Empty, Segment, Sheet, Thumb, UnderlineTabs, deadlineLabel, fmtDateLong, fmtTime, relTime, requestTitle, useToast,
 } from '../ui'
 import { FavoritesView } from './Favorites'
 
 type Tab = 'listings' | 'requests' | 'liked'
 
-const TYPE_OPTIONS: { value: ItemType; label: React.ReactNode }[] = [
-  { value: 'good', label: <><Icon name="box" /> Goods</> },
-  { value: 'service', label: <><Icon name="scissors" /> Services</> },
+const TYPE_OPTIONS: { value: ItemType; label: string }[] = [
+  { value: 'good', label: 'Goods' },
+  { value: 'service', label: 'Services' },
 ]
 
+function VerificationStatus({ verified }: { verified: boolean }) {
+  return (
+    <span className={`chip ${verified ? 'accent' : 'ghost'}`} aria-label={`Account ${verified ? 'verified' : 'not verified'}`}>
+      <Icon name={verified ? 'check' : 'alert'} /> {verified ? 'Verified account' : 'Not verified'}
+    </span>
+  )
+}
+
+function ReviewsSheet({ student, open, onClose }: { student: Student; open: boolean; onClose: () => void }) {
+  const { state } = useStore()
+  const reviews = state.conversations
+    .flatMap(c => c.trade.ratings
+      .filter(review => review.of === student.id)
+      .map(review => ({ review, conversationId: c.id })))
+    .sort((a, b) => b.review.at.localeCompare(a.review.at))
+
+  return (
+    <Sheet open={open} onClose={onClose} title={`${student.name}'s reviews`}>
+      {reviews.length === 0
+        ? <Empty icon="star" title="No written reviews yet" />
+        : reviews.map(({ review, conversationId }) => {
+          const reviewer = state.students.find(s => s.id === review.by)
+          return (
+            <div key={`${conversationId}-${review.by}`} className="card">
+              <div className="between">
+                <div className="row"><Avatar student={reviewer} size="sm" /><span className="strong">{reviewer?.name || 'Student'}</span></div>
+                <StarRow n={review.stars} />
+              </div>
+              <div className="tiny muted" style={{ marginTop: 4 }}>{relTime(review.at)}</div>
+              <p style={{ margin: '9px 0 0', whiteSpace: 'pre-wrap' }}>{review.text.trim() || 'No written comment.'}</p>
+            </div>
+          )
+        })}
+    </Sheet>
+  )
+}
+
 export default function Profile({ tab: initialTab }: { tab?: string }) {
-  const { me } = useStore()
+  const { me, state } = useStore()
+  const actions = useActions()
+  const toast = useToast()
   const [tab, setTab] = useState<Tab>(initialTab === 'requests' || initialTab === 'liked' ? initialTab : 'listings')
+  const [reviewsOpen, setReviewsOpen] = useState(false)
+  const [editingDetails, setEditingDetails] = useState(false)
+  const [classYear, setClassYear] = useState(me.classYear)
+  const [major, setMajor] = useState(me.major)
+  const [bio, setBio] = useState(me.bio)
+  useEffect(() => {
+    setClassYear(me.classYear)
+    setMajor(me.major)
+    setBio(me.bio)
+  }, [me.id, me.classYear, me.major, me.bio])
 
   return (
     <>
       <div className="topbar profile-head">
         <div className="profile-id">
+          <Avatar student={me} size="lg" />
           <h1>{me.name}</h1>
-          <Avatar student={me} />
         </div>
         <button className="iconbtn profile-gear" aria-label="Settings" onClick={() => navigate('/settings')}><Icon name="settings" /></button>
       </div>
@@ -38,22 +87,70 @@ export default function Profile({ tab: initialTab }: { tab?: string }) {
             </a>
           )
           : <button className="linkbtn tiny" onClick={() => navigate('/settings')}>Add your Instagram <Icon name="arrowRight" /></button>}
-        <div className="tiny muted" style={{ marginTop: 4 }}>{me.campus} · {me.bio.split('.')[0]}</div>
+        <div style={{ maxWidth: 350, margin: '5px auto 0' }}>
+          {editingDetails
+            ? <>
+              <div className="field">
+                <label htmlFor="profile-class-year">Class year</label>
+                <input id="profile-class-year" type="text" value={classYear} onChange={e => setClassYear(e.target.value)} placeholder="e.g. 2028" />
+              </div>
+              <div className="field">
+                <label htmlFor="profile-major">Major</label>
+                <input id="profile-major" type="text" value={major} onChange={e => setMajor(e.target.value)} placeholder="e.g. Biology" />
+              </div>
+              <div className="field">
+                <label htmlFor="profile-bio">Bio</label>
+                <textarea id="profile-bio" value={bio} onChange={e => setBio(e.target.value)} placeholder="A little about you" />
+              </div>
+              <div className="btnrow" style={{ marginTop: 6 }}>
+                <button className="btn sm" onClick={() => {
+                  setClassYear(me.classYear)
+                  setMajor(me.major)
+                  setBio(me.bio)
+                  setEditingDetails(false)
+                }}>Cancel</button>
+                <button className="btn sm primary" onClick={() => {
+                  actions.saveProfile({ classYear: classYear.trim(), major: major.trim(), bio: bio.trim() })
+                  setEditingDetails(false)
+                  toast('Profile details updated')
+                }}>Save profile</button>
+              </div>
+            </>
+            : <div className="row" style={{ justifyContent: 'center', alignItems: 'flex-start', gap: 5 }}>
+              <span className="tiny muted" style={{ marginTop: 4 }}>
+                {me.classYear ? `Class of ${me.classYear}` : 'Class year not added'} · {me.major || 'Major not added'}
+              </span>
+              <button className="linkbtn tiny" aria-label="Edit profile details" onClick={() => setEditingDetails(true)}><Icon name="pencil" /></button>
+            </div>}
+          {!editingDetails && <p className="tiny muted" style={{ margin: '5px 0 0' }}>{me.bio || 'Add a short bio to your profile.'}</p>}
+        </div>
         <div className="statline">
           <span><span className="strong">{me.successfulTrades}</span> successful trades</span>
           <span className="statdivider" />
-          <span><Icon name="star" fill /> <span className="strong">{rating(me).toFixed(1)}</span> rating</span>
+          <button className="linkbtn tiny" aria-label={`View ${me.ratingCount} reviews`} onClick={() => setReviewsOpen(true)}>
+            <Icon name="star" fill /> <span className="strong">{rating(me).toFixed(1)}</span> rating
+          </button>
         </div>
       </div>
 
-      <div style={{ maxWidth: 300, margin: '12px auto 14px' }}>
-        <Segment value={tab} onChange={(v: Tab) => setTab(v)}
-          options={[{ value: 'listings', label: 'Listings' }, { value: 'requests', label: 'Requests' }, { value: 'liked', label: 'Likes' }]} />
+      <div className="profile-tabs" role="tablist" aria-label="Profile posts">
+        {([
+          { value: 'listings', title: 'Listings', icon: 'layers' },
+          { value: 'requests', title: 'Requests', icon: 'help' },
+          { value: 'liked', title: 'Likes', icon: 'heart' },
+        ] as const).map(item => (
+          <button key={item.value} className="profile-tab" role="tab" aria-label={item.title}
+            aria-selected={tab === item.value} aria-pressed={tab === item.value} onClick={() => setTab(item.value)}>
+            <Icon name={item.icon} />
+            <span className="tiny strong">{item.title}</span>
+          </button>
+        ))}
       </div>
 
       {tab === 'listings' && <MyListings />}
       {tab === 'requests' && <MyRequests />}
       {tab === 'liked' && <FavoritesView />}
+      <ReviewsSheet student={me} open={reviewsOpen} onClose={() => setReviewsOpen(false)} />
     </>
   )
 }
@@ -80,54 +177,95 @@ function MyListings() {
 
   return (
     <>
-      <Segment value={live} onChange={(v: 'live' | 'past') => setLive(v)}
-        options={[{ value: 'live', label: 'Live' }, { value: 'past', label: 'Past' }]} />
+      <UnderlineTabs value={type} onChange={(v: ItemType) => setType(v)} options={TYPE_OPTIONS} />
       <div style={{ height: 8 }} />
-      <Segment value={type} onChange={(v: ItemType) => setType(v)} options={TYPE_OPTIONS} />
-
+      <div className="profile-status-tabs" role="tablist" aria-label="Listing status">
+        {([
+          { value: 'live', label: 'Live', icon: 'check' },
+          { value: 'past', label: 'Past', icon: 'history' },
+        ] as const).map(item => (
+          <button key={item.value} role="tab" aria-label={item.label} aria-selected={live === item.value}
+            aria-pressed={live === item.value} onClick={() => setLive(item.value)}>
+            <Icon name={item.icon} />
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </div>
       <div className="section-title">My {noun}{live === 'past' ? ' (past)' : ''} ({list.length})</div>
 
       {live === 'live' ? (
-        <div className="grid2">
-          {list.map(p => (
-            <div key={p.id} className="gcard" role="button" tabIndex={0} onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}
-              onKeyDown={e => { if (e.key === 'Enter') navigate(withReturnTo(`/p/${p.id}`, '/profile')) }}>
-              <div className="thumb">
-                <Thumb post={p} />
-                <button className="heart" aria-label={`Edit ${p.title}`}
-                  onClick={e => { e.stopPropagation(); navigate(`/compose?edit=${p.id}`) }}><Icon name="pencil" /></button>
-              </div>
-              <div className="body">
-                <div className="title">{p.title}</div>
-                <div className="meta">{p.type === 'good' ? p.condition : p.frequency === 'recurring' ? 'Recurring' : 'One-time'}</div>
-              </div>
-            </div>
-          ))}
-          <button className="addtile" onClick={() => navigate(`/compose?kind=listing&type=${type}`)}>
-            <span style={{ fontSize: 26 }} aria-hidden><Icon name="plus" /></span>
-            Add {single}
-          </button>
-        </div>
-      ) : (
-        <>
-          {list.length === 0 && <Empty icon="folder" title={`No past ${noun}`} note="Traded and ended listings show up here." />}
-          {list.map(p => {
-            const t = p.status === 'traded' ? tradeFor(p.id) : undefined
-            return (
-              <div key={p.id} className="card rowcard">
-                <button onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}><Thumb post={p} size="sample" /></button>
-                <div className="grow">
-                  <button className="strong" style={{ textAlign: 'left' }} onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}>{p.title}</button>
-                  <div className="tiny muted clamp2" style={{ margin: '3px 0 8px' }}>{p.description}</div>
-                  <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
-                    <span className="chip">{p.status === 'traded' ? 'Traded' : 'Ended'}</span>
-                    <button className="btn sm" onClick={() => { actions.relist(p.id); toast('Relisted — it is live again') }}>Relist</button>
-                    {t && <button className="btn sm" onClick={() => navigate(`/c/${t.id}`)}>View trade</button>}
-                  </div>
+        type === 'good'
+          ? <div className="grid2">
+            {list.map(p => (
+              <div key={p.id} className="gcard" role="button" tabIndex={0} onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}
+                onKeyDown={e => { if (e.key === 'Enter') navigate(withReturnTo(`/p/${p.id}`, '/profile')) }}>
+                <div className="thumb">
+                  <Thumb post={p} />
+                  <button className="heart" aria-label={`Edit ${p.title}`}
+                    onClick={e => { e.stopPropagation(); navigate(`/compose?edit=${p.id}`) }}><Icon name="pencil" /></button>
+                </div>
+                <div className="body">
+                  <div className="title">{p.title}</div>
+                  <div className="meta">{p.condition}</div>
                 </div>
               </div>
+            ))}
+            <button className="addtile" onClick={() => navigate(`/compose?kind=listing&type=${type}`)}>
+              <span style={{ fontSize: 26 }} aria-hidden><Icon name="plus" /></span>
+              Add {single}
+            </button>
+          </div>
+          : <>
+            {list.map(p => <ServiceRowCard key={p.id} post={p} returnTo="/profile" editable />)}
+            <button className="card row profile-service-add" onClick={() => navigate(`/compose?kind=listing&type=${type}`)}>
+              <Icon name="plus" /> Add {single}
+            </button>
+          </>
+      ) : (
+        <>
+          {list.length === 0 && <Empty icon="history" title={`No past ${noun}`} note="Traded and ended listings show up here." />}
+          {type === 'good'
+            ? (
+              <div className="grid2">
+                {list.map(p => {
+                  const t = p.status === 'traded' ? tradeFor(p.id) : undefined
+                  return (
+                    <div key={p.id} className="gcard">
+                      <button className="thumb" onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}>
+                        <Thumb post={p} />
+                      </button>
+                      <div className="body">
+                        <button className="title" style={{ textAlign: 'left' }} onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}>{p.title}</button>
+                        <div className="meta">{p.condition} · {p.status === 'traded' ? 'Traded' : 'Ended'}</div>
+                        <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 'auto' }}>
+                          <button className="btn sm" onClick={() => { actions.relist(p.id); toast('Relisted — it is live again') }}>Relist</button>
+                          {t && <button className="btn sm" onClick={() => navigate(`/c/${t.id}`)}>View trade</button>}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
             )
-          })}
+            : list.map(p => {
+              const t = p.status === 'traded' ? tradeFor(p.id) : undefined
+              return (
+                <ServiceRowCard key={p.id} post={p} returnTo="/profile" footer={
+                  <>
+                    <span className="chip">{p.status === 'traded' ? 'Traded' : 'Ended'}</span>
+                    <button className="btn sm" onClick={e => {
+                      e.stopPropagation()
+                      actions.relist(p.id)
+                      toast('Relisted — it is live again')
+                    }}>Relist</button>
+                    {t && <button className="btn sm" onClick={e => {
+                      e.stopPropagation()
+                      navigate(`/c/${t.id}`)
+                    }}>View trade</button>}
+                  </>
+                } />
+              )
+            })}
         </>
       )}
     </>
@@ -154,7 +292,7 @@ function MyRequests() {
       <Segment value={status} onChange={(v: 'open' | 'closed') => setStatus(v)}
         options={[{ value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }]} />
       <div style={{ height: 8 }} />
-      <Segment value={type} onChange={(v: ItemType) => setType(v)} options={TYPE_OPTIONS} />
+      <UnderlineTabs value={type} onChange={(v: ItemType) => setType(v)} options={TYPE_OPTIONS} />
       <div style={{ height: 12 }} />
 
       {list.length === 0 && (
@@ -162,96 +300,62 @@ function MyRequests() {
           note={status === 'open' ? 'Ask for what you need and say what you can offer.' : undefined} />
       )}
 
-      {list.map(p => (
-        <div key={p.id} className="card rowcard">
-          <button onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}><Thumb post={p} size="sample" /></button>
-          <div className="grow">
-            <div className="between" style={{ alignItems: 'flex-start' }}>
-              <button className="strong" style={{ textAlign: 'left' }} onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}>{p.title}</button>
-              <button className="iconbtn" aria-label={`Edit ${p.title}`} onClick={() => navigate(`/compose?edit=${p.id}`)}><Icon name="pencil" /></button>
+      {type === 'good'
+        ? <div className="grid2">
+          {list.map(p => (
+            <div key={p.id} className="gcard">
+              <button className="thumb" onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}>
+                <Thumb post={p} />
+              </button>
+              <div className="body">
+                <div className="between" style={{ alignItems: 'flex-start' }}>
+                  <button className="title" style={{ textAlign: 'left' }}
+                    onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}>{requestTitle(p)}</button>
+                  <button className="iconbtn" aria-label={`Edit ${p.title}`} onClick={() => navigate(`/compose?edit=${p.id}`)}>
+                    <Icon name="pencil" />
+                  </button>
+                </div>
+                <div className="chips">
+                  {p.neededBy
+                    ? <span className="chip warn"><Icon name="calendar" /> {deadlineLabel(p.neededBy)}</span>
+                    : <span className="chip ghost">No deadline</span>}
+                  <span className="chip"><Icon name="swap" /> {replies(p.id)} {replies(p.id) === 1 ? 'reply' : 'replies'}</span>
+                </div>
+                <div className="tiny muted" style={{ overflowWrap: 'anywhere' }}>Can offer: {p.tradeOptions.join(', ') || '—'}</div>
+                {status === 'open'
+                  ? <button className="btn sm danger" style={{ marginTop: 'auto' }}
+                    onClick={() => { actions.closeRequest(p.id); toast('Request closed') }}>Close</button>
+                  : <button className="btn sm" style={{ marginTop: 'auto' }}
+                    onClick={() => { actions.reopenRequest(p.id); toast('Request reopened') }}>Reopen</button>}
+              </div>
             </div>
-            <div className="chips" style={{ margin: '2px 0 8px' }}>
-              {p.neededBy
-                ? <span className="chip warn"><Icon name="calendar" /> {deadlineLabel(p.neededBy)}</span>
-                : <span className="chip ghost">No deadline</span>}
-              <span className="chip"><Icon name="swap" /> {replies(p.id)} {replies(p.id) === 1 ? 'reply' : 'replies'}</span>
-            </div>
-            <div className="tiny muted" style={{ marginBottom: 8 }}>Can offer: {p.tradeOptions.join(', ') || '—'}</div>
-            {status === 'open'
-              ? <button className="btn sm danger" onClick={() => { actions.closeRequest(p.id); toast('Request closed') }}>Close</button>
-              : <button className="btn sm" onClick={() => { actions.reopenRequest(p.id); toast('Request reopened') }}>Reopen</button>}
-          </div>
+          ))}
         </div>
-      ))}
+        : list.map(p => (
+          <div key={p.id} className="card rowcard">
+            <button onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}><Thumb post={p} size="sample" /></button>
+            <div className="grow">
+              <div className="between" style={{ alignItems: 'flex-start' }}>
+                <button className="strong" style={{ textAlign: 'left' }} onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}>{requestTitle(p)}</button>
+                <button className="iconbtn" aria-label={`Edit ${p.title}`} onClick={() => navigate(`/compose?edit=${p.id}`)}><Icon name="pencil" /></button>
+              </div>
+              <div className="chips" style={{ margin: '2px 0 8px' }}>
+                {p.neededBy
+                  ? <span className="chip warn"><Icon name="calendar" /> {deadlineLabel(p.neededBy)}</span>
+                  : <span className="chip ghost">No deadline</span>}
+                <span className="chip"><Icon name="swap" /> {replies(p.id)} {replies(p.id) === 1 ? 'reply' : 'replies'}</span>
+              </div>
+              <div className="tiny muted" style={{ marginBottom: 8 }}>Can offer: {p.tradeOptions.join(', ') || '—'}</div>
+              {status === 'open'
+                ? <button className="btn sm danger" onClick={() => { actions.closeRequest(p.id); toast('Request closed') }}>Close</button>
+                : <button className="btn sm" onClick={() => { actions.reopenRequest(p.id); toast('Request reopened') }}>Reopen</button>}
+            </div>
+          </div>
+        ))}
 
       <button className="btn block" style={{ marginTop: 8 }} onClick={() => navigate(`/compose?kind=request&type=${type}`)}>
         + New request
       </button>
-    </>
-  )
-}
-
-/* ---------------------------- wishlists ---------------------------- */
-
-export function Wishlists() {
-  const data = useMyData()
-  const actions = useActions()
-  const toast = useToast()
-  const [adding, setAdding] = useState<string | null>(null)
-  const [newList, setNewList] = useState(false)
-  const [text, setText] = useState('')
-  const [name, setName] = useState('')
-
-  return (
-    <>
-      <div className="between" style={{ margin: '12px 0' }}>
-        <span className="tiny muted">Things you are hoping to find</span>
-        <button className="btn sm" onClick={() => setNewList(true)}>+ New list</button>
-      </div>
-
-      {data.wishlists.length === 0 && <Empty icon="star" title="No wishlists yet" note="Keep a list of what you are hunting for." />}
-
-      {data.wishlists.map(w => (
-        <div key={w.id} className="card">
-          <div className="between">
-            <div className="strong">{w.name}</div>
-            <button className="btn sm danger" onClick={() => { actions.deleteWishlist(w.id); toast('List deleted') }}>Delete</button>
-          </div>
-          <div style={{ marginTop: 8 }}>
-            {w.items.length === 0 && <div className="tiny muted">Nothing on this list yet.</div>}
-            {w.items.map(i => (
-              <div key={i.id} className="row" style={{ padding: '6px 0' }}>
-                <input type="checkbox" checked={i.done} onChange={() => actions.toggleWishlistItem(w.id, i.id)}
-                  aria-label={`Mark ${i.text} as found`} style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ textDecoration: i.done ? 'line-through' : 'none', color: i.done ? 'var(--ink-3)' : undefined }}>{i.text}</div>
-                  {i.note && <div className="tiny muted">{i.note}</div>}
-                </div>
-                <button className="iconbtn" aria-label={`Remove ${i.text}`} onClick={() => actions.removeWishlistItem(w.id, i.id)}><Icon name="x" /></button>
-              </div>
-            ))}
-          </div>
-          <button className="btn sm dashed block" style={{ marginTop: 8 }} onClick={() => setAdding(w.id)}>+ Add item</button>
-        </div>
-      ))}
-
-      <Sheet open={!!adding} onClose={() => setAdding(null)} title="Add to wishlist">
-        <div className="row">
-          <input type="text" value={text} onChange={e => setText(e.target.value)} placeholder="Standing mirror" aria-label="Wishlist item" />
-          <button className="btn primary sm" disabled={!text.trim()}
-            onClick={() => { actions.addWishlistItem(adding!, text.trim()); setText(''); setAdding(null); toast('Added') }}>Add</button>
-        </div>
-        <div style={{ height: 12 }} />
-      </Sheet>
-
-      <Sheet open={newList} onClose={() => setNewList(false)} title="New wishlist">
-        <div className="row">
-          <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Dorm glow-up" aria-label="Wishlist name" />
-          <button className="btn primary sm" disabled={!name.trim()}
-            onClick={() => { actions.addWishlist(name.trim()); setName(''); setNewList(false); toast('List created') }}>Create</button>
-        </div>
-        <div style={{ height: 12 }} />
-      </Sheet>
     </>
   )
 }
@@ -333,19 +437,28 @@ export function PublicProfile({ userId }: { userId: string }) {
   const { state } = useStore()
   const actions = useActions()
   const student = state.students.find(s => s.id === userId)
-  const [tab, setTab] = useState<'listings' | 'requests'>('listings')
+  const [tab, setTab] = useState<'listings' | 'requests' | 'likes'>('listings')
+  const [type, setType] = useState<ItemType>('good')
+  const [reviewsOpen, setReviewsOpen] = useState(false)
 
   if (!student) return <Empty icon="alert" title="Student not found" />
   if (student.id === state.currentUserId) return <Profile />
 
   const live = state.posts.filter(p => p.ownerId === userId && p.kind === 'listing' && p.status === 'live')
   const reqs = state.posts.filter(p => p.ownerId === userId && p.kind === 'request' && p.status === 'open')
+  const selectedListings = live.filter(p => p.type === type)
+  const selectedRequests = reqs.filter(p => p.type === type)
+  const liked = (state.userData[userId]?.saved || [])
+    .map(saved => state.posts.find(p => p.id === saved.postId))
+    .filter((p): p is NonNullable<typeof p> => !!p && p.kind === 'listing')
+  const likedGoods = liked.filter(p => p.type === 'good')
+  const likedServices = liked.filter(p => p.type === 'service')
 
   const message = () => {
     const target = live[0] || reqs[0]
     if (!target) return
     const id = actions.openConversation(target.id, userId)
-    navigate(`/c/${id}`)
+    navigate(`/c/${id}?source=profile`)
   }
 
   return (
@@ -358,45 +471,89 @@ export function PublicProfile({ userId }: { userId: string }) {
       <div style={{ textAlign: 'center' }}>
         <div style={{ display: 'flex', justifyContent: 'center' }}><Avatar student={student} size="lg" /></div>
         <h2 style={{ margin: '8px 0 2px' }}>{student.name}</h2>
-        <div className="tiny muted">{student.campus} · {student.homeArea}</div>
+        <div style={{ marginBottom: 6 }}><VerificationStatus verified={student.verified} /></div>
         {student.instagram && (
           <a className="tiny linkbtn" href={`https://instagram.com/${student.instagram}`} target="_blank" rel="noreferrer">
             <Icon name="instagram" /> @{student.instagram}
           </a>
         )}
-        <p className="muted" style={{ fontSize: 14 }}>{student.bio}</p>
+        <p className="muted" style={{ fontSize: 14 }}>
+          {student.classYear ? `Class of ${student.classYear}` : 'Class year not added'} · {student.major || 'Major not added'}
+        </p>
+        <p className="muted" style={{ fontSize: 14 }}>{student.bio || 'No bio yet.'}</p>
         <div className="statbar">
           <div className="stat"><div className="n">{student.successfulTrades}</div><div className="l">Successful trades</div></div>
           <div className="statdivider" />
-          <div className="stat"><div className="n"><Icon name="star" fill /> {rating(student).toFixed(1)}</div><div className="l">Rating</div></div>
+          <button className="stat linkbtn" aria-label={`View ${student.ratingCount} reviews`} onClick={() => setReviewsOpen(true)}>
+            <div className="n"><Icon name="star" fill /> {rating(student).toFixed(1)}</div><div className="l">Rating</div>
+          </button>
         </div>
         <button className="btn sm primary" style={{ marginTop: 10 }} onClick={message} disabled={!live.length && !reqs.length}>
           Message {student.name.split(' ')[0]}
         </button>
       </div>
 
-      <div style={{ height: 14 }} />
-      <Segment value={tab} onChange={(v: 'listings' | 'requests') => setTab(v)}
-        options={[{ value: 'listings', label: `Live listings (${live.length})` }, { value: 'requests', label: `Requests (${reqs.length})` }]} />
+      <div className="profile-tabs" role="tablist" aria-label={`${student.name}'s posts`}>
+        {([
+          { value: 'listings', title: 'Listings', icon: 'layers' },
+          { value: 'requests', title: 'Requests', icon: 'help' },
+          { value: 'likes', title: 'Likes', icon: 'heart' },
+        ] as const).map(item => (
+          <button key={item.value} className="profile-tab" role="tab" aria-label={item.title}
+            aria-selected={tab === item.value} aria-pressed={tab === item.value} onClick={() => setTab(item.value)}>
+            <Icon name={item.icon} />
+            <span className="tiny strong">{item.title}</span>
+          </button>
+        ))}
+      </div>
       <div style={{ height: 12 }} />
 
+      {(tab === 'listings' || tab === 'requests') && (
+        <>
+          <UnderlineTabs value={type} onChange={setType} options={TYPE_OPTIONS} />
+          <div style={{ height: 12 }} />
+        </>
+      )}
+
       {tab === 'listings' && (
-        live.length === 0
-          ? <Empty icon="box" title="No live listings" />
-          : <div className="grid2">{live.map(p => <ListingCard key={p.id} post={p} returnTo={`/u/${userId}`} />)}</div>
+        selectedListings.length === 0
+          ? <Empty icon={type === 'good' ? 'box' : 'scissors'} title={`No live ${type === 'good' ? 'goods' : 'services'}`} />
+          : type === 'good'
+            ? <div className="grid2">{selectedListings.map(p => <ListingCard key={p.id} post={p} returnTo={`/u/${userId}`} />)}</div>
+            : selectedListings.map(p => <ServiceRowCard key={p.id} post={p} returnTo={`/u/${userId}`} />)
       )}
       {tab === 'requests' && (
-        reqs.length === 0
-          ? <Empty icon="file" title="No open requests" />
-          : reqs.map(p => (
+        selectedRequests.length === 0
+          ? <Empty icon="file" title={`No open ${type === 'good' ? 'goods' : 'services'} requests`} />
+          : type === 'good'
+            ? <div className="grid2">{selectedRequests.map(p => (
+              <RequestCard key={p.id} post={p} returnTo={`/u/${userId}`} action={
+                <button className="btn sm primary" onClick={() => {
+                  const id = actions.openConversation(p.id, userId)
+                  navigate(`/c/${id}?source=profile`)
+                }}>Reply</button>
+              } />
+            ))}</div>
+            : selectedRequests.map(p => (
             <RequestCard key={p.id} post={p} returnTo={`/u/${userId}`} action={
               <button className="btn sm primary" onClick={() => {
                 const id = actions.openConversation(p.id, userId)
-                navigate(`/c/${id}`)
+                navigate(`/c/${id}?source=profile`)
               }}>Reply</button>
             } />
           ))
       )}
+      {tab === 'likes' && (
+          liked.length === 0
+            ? <Empty icon="heart" title="No liked listings" />
+            : <>
+              {likedGoods.length > 0 && (
+                <div className="grid2">{likedGoods.map(p => <ListingCard key={p.id} post={p} returnTo={`/u/${userId}`} />)}</div>
+              )}
+              {likedServices.map(p => <ServiceRowCard key={p.id} post={p} returnTo={`/u/${userId}`} />)}
+            </>
+      )}
+      <ReviewsSheet student={student} open={reviewsOpen} onClose={() => setReviewsOpen(false)} />
     </>
   )
 }

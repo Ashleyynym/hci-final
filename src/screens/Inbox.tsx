@@ -12,21 +12,39 @@ const TABS: { value: InboxTab; label: string }[] = [
   { value: 'archived', label: 'Archived' },
 ]
 
+type ArchivedTab = 'completed' | 'declined' | 'cancelled'
+
+const ARCHIVED_TABS: { value: ArchivedTab; label: string }[] = [
+  { value: 'completed', label: 'Completed' },
+  { value: 'declined', label: 'Declined' },
+  { value: 'cancelled', label: 'Canceled' },
+]
+
 const EMPTY: Record<InboxTab, { icon: string; title: string; note: string }> = {
   active: { icon: 'message', title: 'No active conversations', note: 'Message someone from a listing or reply to a request.' },
   accepted: { icon: 'swap', title: 'No accepted trades yet', note: 'Once an offer is accepted it moves here so you can arrange the meetup.' },
-  archived: { icon: 'folder', title: 'Nothing archived', note: 'Completed trades are kept here.' },
+  archived: { icon: 'folder', title: 'No offers here', note: 'Archived offers will appear in this tab.' },
 }
 
 export default function Inbox() {
   const { state } = useStore()
   const me = state.currentUserId
   const [tab, setTab] = useState<InboxTab>('active')
+  const [activeFilter, setActiveFilter] = useState<'all' | 'unread'>('all')
+  const [archivedTab, setArchivedTab] = useState<ArchivedTab>('completed')
   const [q, setQ] = useState('')
 
   const mine = useMemo(
     () => state.conversations.filter(c => c.participants.includes(me)),
     [state.conversations, me],
+  )
+  const activeConversations = useMemo(
+    () => mine.filter(c => inboxTab(c) === 'active' && c.messages.length > 0),
+    [mine],
+  )
+  const unreadActiveCount = useMemo(
+    () => activeConversations.filter(c => unreadCount(c, me) > 0).length,
+    [activeConversations, me],
   )
 
   const list = useMemo(() => {
@@ -39,13 +57,32 @@ export default function Inbox() {
     }
     return mine
       .filter(c => inboxTab(c) === tab)
+      .filter(c => tab !== 'active' || c.messages.length > 0)
+      .filter(c => tab !== 'active' || activeFilter === 'all' || unreadCount(c, me) > 0)
+      .filter(c => tab !== 'archived' || (
+        archivedTab === 'completed'
+          ? c.trade.status === 'completed'
+          : c.trade.archiveReason === archivedTab
+      ))
       .filter(matches)
       .sort((a, b) => (b.messages.at(-1)?.at || b.createdAt).localeCompare(a.messages.at(-1)?.at || a.createdAt))
-  }, [mine, tab, q, state.students, state.posts, me])
+  }, [mine, tab, activeFilter, archivedTab, q, state.students, state.posts, me])
 
   const counts = useMemo(() => {
-    const n: Record<InboxTab, number> = { active: 0, accepted: 0, archived: 0 }
-    mine.forEach(c => { n[inboxTab(c)]++ })
+    const n: Record<InboxTab, number> = { active: activeConversations.length, accepted: 0, archived: 0 }
+    mine.forEach(c => {
+      const currentTab = inboxTab(c)
+      if (currentTab !== 'active') n[currentTab]++
+    })
+    return n
+  }, [mine, activeConversations])
+
+  const archivedCounts = useMemo(() => {
+    const n: Record<ArchivedTab, number> = { completed: 0, declined: 0, cancelled: 0 }
+    mine.forEach(c => {
+      if (c.trade.status === 'completed') n.completed++
+      else if (c.trade.archiveReason) n[c.trade.archiveReason]++
+    })
     return n
   }, [mine])
 
@@ -76,12 +113,41 @@ export default function Inbox() {
         ))}
       </div>
 
-      {list.length === 0 && <Empty {...EMPTY[tab]} />}
+      {tab === 'active' && (
+        <div className="chips inbox-subtabs" role="tablist" aria-label="Active conversations">
+          {([
+            { value: 'all', label: 'All' },
+            { value: 'unread', label: `Unread${unreadActiveCount ? ` (${unreadActiveCount})` : ''}` },
+          ] as const).map(t => (
+            <button key={t.value} role="tab" aria-pressed={activeFilter === t.value}
+              className={`chip selectable inbox-subtab ${activeFilter === t.value ? 'selected' : ''}`}
+              onClick={() => setActiveFilter(t.value)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {tab === 'archived' && (
+        <div className="chips inbox-tabs" role="tablist" aria-label="Archived offers">
+          {ARCHIVED_TABS.map(t => (
+            <button key={t.value} role="tab" aria-pressed={archivedTab === t.value}
+              className={`chip selectable inbox-subtab ${archivedTab === t.value ? 'selected' : ''}`}
+              onClick={() => setArchivedTab(t.value)}>
+              {t.label}{archivedCounts[t.value] ? ` (${archivedCounts[t.value]})` : ''}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {list.length === 0 && <Empty {...(tab === 'archived'
+        ? { ...EMPTY.archived, title: `No ${archivedTab} offers` }
+        : EMPTY[tab])} />}
 
       {list.map(c => {
         const otherId = otherParty(c, me)
         const other = state.students.find(s => s.id === otherId)
-        const last = c.messages.filter(m => m.senderId !== 'system').at(-1)
+        const last = c.messages.filter(m => m.senderId !== 'system').at(-1) || c.messages.at(-1)
         const unread = unreadCount(c, me)
         const badge = tradeBadge(c, me)
         const offers = c.trade.proposal?.offers || c.trade.offers
@@ -91,7 +157,7 @@ export default function Inbox() {
         const showMeetup = tab !== 'active' && c.trade.meetup
 
         return (
-          <button key={c.id} className="msgline" onClick={() => navigate(`/c/${c.id}`)}>
+          <button key={c.id} className={`msgline${unread > 0 ? ' unread' : ''}`} onClick={() => navigate(`/c/${c.id}`)}>
             <Avatar student={other} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="row" style={{ gap: 7 }}>
@@ -107,7 +173,7 @@ export default function Inbox() {
               </div>
 
               {tab === 'active' && (
-                <div className="tiny muted" style={{ marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <div className={`tiny muted inbox-preview${last?.senderId === 'system' ? ' inbox-preview-update' : ''}`}>
                   {last ? last.text : 'No messages yet'}
                 </div>
               )}
@@ -122,8 +188,8 @@ export default function Inbox() {
                 )}
                 {showMeetup && c.trade.meetup && (
                   <div className="tiny" style={{ minWidth: 0 }}>
-                    <div className="strong"><Icon name="pin" /> Meet: {c.trade.meetup.location}</div>
-                    <div className="muted">{fmtDateLong(c.trade.meetup.date)}, {fmtTime(c.trade.meetup.time)}</div>
+                    <div className="strong"><Icon name="calendar" /> {fmtDateLong(c.trade.meetup.date)} · {fmtTime(c.trade.meetup.time)}</div>
+                    <div className="muted"><Icon name="pin" /> Meet at {c.trade.meetup.location}</div>
                   </div>
                 )}
               </div>

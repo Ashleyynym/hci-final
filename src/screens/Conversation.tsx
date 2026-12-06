@@ -10,7 +10,7 @@ import {
 /** One thread per conversation: the trade's current state is pinned at the
  *  top (proposal, accepted trade and meetup, or the completed card), the
  *  messages follow, and the composer sits at the bottom. */
-export default function ConversationScreen({ convId }: { convId: string }) {
+export default function ConversationScreen({ convId, hidePostTitle = false }: { convId: string; hidePostTitle?: boolean }) {
   const { state } = useStore()
   const actions = useActions()
   const toast = useToast()
@@ -19,15 +19,19 @@ export default function ConversationScreen({ convId }: { convId: string }) {
   const [menu, setMenu] = useState(false)
   const [draft, setDraft] = useState('')
   const bottom = useRef<HTMLDivElement>(null)
+  const composerInput = useRef<HTMLTextAreaElement>(null)
   const count = conv?.messages.length
 
   useEffect(() => { if (conv) actions.markRead(conv.id) }, [convId, count])
-  const first = useRef(true)
   useEffect(() => {
-    // keep the pinned trade card in view on open; follow new messages after that
-    if (first.current) { first.current = false; return }
+    const input = composerInput.current
+    if (!input) return
+    input.style.height = 'auto'
+    input.style.height = `${Math.min(input.scrollHeight, 110)}px`
+  }, [draft])
+  useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' })
-  }, [count])
+  }, [convId, count])
 
   if (!conv || !conv.participants.includes(me)) {
     return (
@@ -58,20 +62,38 @@ export default function ConversationScreen({ convId }: { convId: string }) {
 
   return (
     <div className="thread">
-      <div className="topbar bordered" style={{ flexWrap: 'wrap' }}>
-        <button className="iconbtn" onClick={() => navigate('/inbox')} aria-label="Back to inbox"><Icon name="back" /></button>
-        <Avatar student={other} size="sm" />
-        <h1 style={{ fontSize: 17 }}>{other.name}</h1>
-        <button className="iconbtn" aria-label="Conversation options" onClick={() => setMenu(true)}><Icon name="more" /></button>
-        {(summary || post) && (
+      <div className="topbar bordered thread-topbar">
+        <div className="thread-header-row">
+          <button className="iconbtn" onClick={() => navigate('/inbox')} aria-label="Back to inbox"><Icon name="back" /></button>
+          <h1 className="thread-header-heading">
+            <button className="thread-user-button" onClick={() => navigate(`/u/${other.id}`)} aria-label={`View ${other.name}'s profile`}>
+              <Avatar student={other} size="sm" />
+              <span>{other.name}</span>
+            </button>
+          </h1>
+          <button className="iconbtn" aria-label="Conversation options" onClick={() => setMenu(true)}><Icon name="more" /></button>
+        </div>
+        {!hidePostTitle && (summary || post) && (
           <button className="trade-summary" onClick={() => post && navigate(withReturnTo(`/p/${post.id}`, `/c/${convId}`))} aria-label="Open the post this conversation is about">
             {summary || post?.title}
           </button>
         )}
+        {!trade.proposal && trade.status !== 'completed' && !trade.archiveReason && (
+          <button className="btn sm thread-offer-button" onClick={() => navigate(`/c/${convId}/offer`)}>
+            <Icon name="swap" /> Make trade offer
+          </button>
+        )}
+        {trade.status !== 'completed' && trade.proposal?.status === 'pending' && (
+          <ProposalCard convId={convId} />
+        )}
       </div>
 
       {trade.status === 'completed' && <CompletedCard convId={convId} />}
-      {trade.status !== 'completed' && trade.proposal?.status === 'pending' && <ProposalCard convId={convId} />}
+      {trade.archiveReason && (
+        <div className="banner" style={{ marginBottom: 12 }}>
+          This offer was {trade.archiveReason} and has been moved to Archived.
+        </div>
+      )}
       {trade.status !== 'completed' && trade.proposal?.status === 'accepted' && (
         <>
           <details className="card accepted">
@@ -85,12 +107,6 @@ export default function ConversationScreen({ convId }: { convId: string }) {
           <MeetupCard convId={convId} />
         </>
       )}
-      {!trade.proposal && trade.status !== 'completed' && (
-        <button className="btn dashed block" style={{ marginBottom: 12 }} onClick={() => navigate(`/c/${convId}/offer`)}>
-          <Icon name="swap" /> Make trade offer
-        </button>
-      )}
-
       <div className="stack" style={{ gap: 8 }}>
         {conv.messages.length === 0 && (
           <Empty icon="message" title="Say hello" note="Ask if it is still available, or suggest a swap." />
@@ -108,10 +124,11 @@ export default function ConversationScreen({ convId }: { convId: string }) {
       </div>
 
       <div style={{ flex: 1, minHeight: 12 }} />
-      <div ref={bottom} />
+      <div ref={bottom} className="thread-end-sentinel" />
 
       <div className="composer">
         <textarea
+          ref={composerInput}
           value={draft}
           onChange={e => setDraft(e.target.value)}
           placeholder={`Message ${other.name.split(' ')[0]}…`}
@@ -152,9 +169,9 @@ function ProposalCard({ convId }: { convId: string }) {
   const fromMe = p.by === me
 
   return (
-    <div className="card proposal">
-      <div className="between" style={{ marginBottom: 10 }}>
-        <div className="strong">Trade proposal</div>
+    <div className="card proposal thread-proposal-card">
+      <div className="thread-proposal-heading">
+        <span className="strong">Trade proposal</span>
         <span className={`chip ${fromMe ? '' : 'warn'}`}>{fromMe ? 'Offer sent' : 'Awaiting response'}</span>
       </div>
 
@@ -163,8 +180,10 @@ function ProposalCard({ convId }: { convId: string }) {
         <div className="vrule" />
         <ProposalColumn label="You receive" items={p.offers[otherId] || []} returnTo={`/c/${convId}`} />
       </div>
-
-      <div className="btnrow" style={{ marginTop: 12 }}>
+      <div className="tiny muted" style={{ marginTop: 8 }}>
+        {fromMe ? `Waiting for ${other.name} to respond.` : `${other.name} is waiting on you.`}
+      </div>
+      <div className="btnrow thread-proposal-buttons">
         {fromMe ? (
           <>
             <button className="btn sm" onClick={() => navigate(`/c/${convId}/offer`)}>Edit offer</button>
@@ -177,9 +196,6 @@ function ProposalCard({ convId }: { convId: string }) {
             <button className="btn sm danger" onClick={() => { actions.respondProposal(convId, false); toast('Trade declined') }}>Decline</button>
           </>
         )}
-      </div>
-      <div className="tiny muted" style={{ marginTop: 8 }}>
-        {fromMe ? `Waiting for ${other.name} to respond.` : `${other.name} is waiting on you.`}
       </div>
     </div>
   )

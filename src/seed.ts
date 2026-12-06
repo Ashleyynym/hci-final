@@ -1,6 +1,6 @@
 import type { AppState, Conversation, Post, Student, UserData } from './types'
 
-export const SCHEMA_VERSION = 10
+export const SCHEMA_VERSION = 21
 
 export const GOOD_CATEGORIES = [
   'Furniture', 'Electronics', 'Books & supplies', 'Clothing', 'Kitchen', 'Dorm decor', 'Sports & outdoors', 'Other',
@@ -9,12 +9,16 @@ export const SERVICE_CATEGORIES = [
   'Beauty', 'Tutoring', 'Photo & video', 'Food', 'Fitness', 'Music', 'Tech help', 'Rides & errands', 'Other',
 ]
 export const CONDITIONS = ['New', 'Like new', 'Good', 'Fair', 'Well-loved'] as const
-export const PICKUP_AREAS = [
-  'Central Grounds', 'North Grounds', 'The Corner', 'Lambeth', 'Rugby Road', 'JPA / Hospital', 'Off Grounds',
-]
+export const CONDITION_DESCRIPTIONS: Record<(typeof CONDITIONS)[number], string> = {
+  New: 'Unused, with no signs of wear.',
+  'Like new': 'Used very little; looks and works almost like new.',
+  Good: 'Works as expected, with minor signs of use.',
+  Fair: 'Works, but has visible wear or a cosmetic issue. Describe it clearly.',
+  'Well-loved': 'Heavily used but still usable. Mention any flaws or repairs needed.',
+}
 export const COMMON_TRADE_OPTIONS = [
-  'Meal swipe', 'Coffee', 'Snacks', 'Textbooks', 'Desk lamp', 'Desk chair', 'Mini fridge',
-  'Brow threading', 'Haircut', 'Tutoring', 'Photos', 'Ride to the airport', 'Laundry pods',
+  'Electric kettle', 'Textbooks', 'Desk lamp', 'Desk chair', 'Mini fridge', 'Brow threading',
+  'Haircut', 'Tutoring', 'Photos', 'Ride to the airport', 'Laundry pods',
 ]
 
 const now = new Date('2026-12-05T10:00:00')
@@ -24,27 +28,33 @@ const dateIn = (d: number) => new Date(now.getTime() + d * 864e5).toISOString().
 
 export const students: Student[] = [
   {
-    id: 'amber', name: 'Amber S.', campus: "UVA '28", homeArea: 'Central Grounds', bio: 'Nails and campus swaps. I do gel sets in my dorm and I am always hunting for dorm furniture.',
+    id: 'amber', name: 'Amber S.', verified: false, classYear: '2028', major: 'Undeclared',
+    bio: 'Nails and campus swaps. I do gel sets in my dorm and I am always hunting for dorm furniture.',
     instagram: 'amber.nails', avatar: '', color: '#f5c9d6', successfulTrades: 10, ratingSum: 45, ratingCount: 10,
   },
   {
-    id: 'max', name: 'Max R.', campus: "UVA '27", homeArea: 'North Grounds', bio: 'Engineering student. I fix bikes, build desks, and will trade almost anything for a meal swipe.',
+    id: 'max', name: 'Max R.', verified: false, classYear: '2027', major: 'Engineering',
+    bio: 'Engineering student. I fix bikes, build desks, and trade for useful study gear.',
     avatar: '', color: '#cfe0f7', successfulTrades: 6, ratingSum: 28.8, ratingCount: 6,
   },
   {
-    id: 'priya', name: 'Priya N.', campus: "UVA '26", homeArea: 'JPA / Hospital', bio: 'Pre-med. Calculus and chem tutoring in exchange for anything caffeinated.',
+    id: 'priya', name: 'Priya N.', verified: false, classYear: '2026', major: 'Biology',
+    bio: 'Pre-med. Calculus and chemistry tutoring, and always open to a useful swap.',
     instagram: 'priya.studies', avatar: '', color: '#d8ecd6', successfulTrades: 12, ratingSum: 58.8, ratingCount: 12,
   },
   {
-    id: 'leo', name: 'Leo M.', campus: "UVA '28", homeArea: 'The Corner', bio: 'Photo and film. Grad photos, portraits, club events.',
+    id: 'leo', name: 'Leo M.', verified: false, classYear: '2028', major: 'Film Studies',
+    bio: 'Photo and film. Grad photos, portraits, club events.',
     instagram: 'leo.shoots', avatar: '', color: '#f7e2c0', successfulTrades: 4, ratingSum: 16.8, ratingCount: 4,
   },
   {
-    id: 'jordan', name: 'Jordan K.', campus: "UVA '29", homeArea: 'Central Grounds', bio: 'First year, trying to furnish a very empty dorm room.',
+    id: 'jordan', name: 'Jordan K.', verified: false, classYear: '2029', major: 'Undeclared',
+    bio: 'First year, trying to furnish a very empty dorm room.',
     avatar: '', color: '#e3d7f5', successfulTrades: 2, ratingSum: 10, ratingCount: 2,
   },
   {
-    id: 'nina', name: 'Nina T.', campus: "UVA '27", homeArea: 'Rugby Road', bio: 'Studio art major. I bake, I letter, I need a bike.',
+    id: 'nina', name: 'Nina T.', verified: false, classYear: '2027', major: 'Studio Art',
+    bio: 'Studio art major. I bake, I letter, I need a bike.',
     instagram: 'nina.bakes', avatar: '', color: '#f9d9d0', successfulTrades: 7, ratingSum: 32.9, ratingCount: 7,
   },
 ]
@@ -54,31 +64,31 @@ export const posts: Post[] = [
   {
     id: 'p-lamp', kind: 'listing', type: 'good', ownerId: 'amber', title: 'Desk lamp',
     description: 'Warm LED desk lamp with three brightness levels and a USB port in the base. Barely used, I got a second one as a gift.',
-    category: 'Dorm decor', images: ['photos/lamp.jpg'], createdAt: daysAgo(3), condition: 'Like new', pickupArea: 'Central Grounds',
-    frequency: 'one-time', acceptKind: 'both', tradeOptions: ['Meal swipe', 'Coffee'], openToOther: true, status: 'live',
+    category: 'Dorm decor', images: ['photos/lamp.jpg'], createdAt: daysAgo(3), condition: 'Like new',
+    frequency: 'one-time', acceptKind: 'both', tradeOptions: ['Desk chair'], openToOther: true, status: 'live',
   },
   {
     id: 'p-gel', kind: 'listing', type: 'service', ownerId: 'amber', title: 'Gel manicures',
     description: 'Professional gel manicures in my dorm. Long-lasting, clean, and customized colors and designs. Takes about an hour, I have over 40 colors.',
     category: 'Beauty', images: ['photos/nails.jpg'], createdAt: daysAgo(9), frequency: 'recurring', acceptKind: 'both',
-    social: 'amber.nails', tradeOptions: ['Meal swipe', 'Brow threading'], openToOther: true, status: 'live',
+    social: 'amber.nails', tradeOptions: ['Desk chair'], openToOther: true, status: 'live',
   },
   {
     id: 'p-bike', kind: 'listing', type: 'good', ownerId: 'amber', title: 'Bike',
     description: 'Blue commuter bike, 26 inch frame. Rides great, new brake pads this fall.',
-    category: 'Sports & outdoors', images: ['photos/bike.jpg'], createdAt: daysAgo(40), condition: 'Good', pickupArea: 'Lambeth',
-    frequency: 'one-time', acceptKind: 'goods', tradeOptions: ['Desk chair', 'Mini fridge'], openToOther: false, status: 'traded',
+    category: 'Sports & outdoors', images: ['photos/bike.jpg'], createdAt: daysAgo(40), condition: 'Good',
+    frequency: 'one-time', acceptKind: 'goods', tradeOptions: ['Desk chair'], openToOther: false, status: 'traded',
   },
   {
     id: 'p-gradphotos-amber', kind: 'listing', type: 'service', ownerId: 'amber', title: 'Graduation photos',
     description: 'I helped a friend shoot grad photos last spring. Ended the listing after the season.',
     category: 'Photo & video', images: ['photos/camera.jpg'], createdAt: daysAgo(120), frequency: 'one-time', acceptKind: 'both',
-    tradeOptions: ['Coffee'], openToOther: true, status: 'ended',
+    tradeOptions: ['Desk chair'], openToOther: true, status: 'ended',
   },
   {
-    id: 'r-chair-amber', kind: 'request', type: 'good', ownerId: 'amber', title: 'Looking for a desk chair',
+    id: 'r-chair-amber', kind: 'request', type: 'good', ownerId: 'amber', title: 'Desk chair',
     description: 'Any sturdy chair works. Mine broke and I am sitting on a storage bin.',
-    category: 'Furniture', images: ['photos/chair.jpg'], createdAt: daysAgo(1), tradeOptions: ['Desk lamp', 'Gel manicure'],
+    category: 'Furniture', images: ['photos/chair.jpg'], createdAt: daysAgo(1), tradeOptions: ['Desk lamp', 'Gel manicures'],
     openToOther: true, status: 'open', neededBy: dateIn(7),
   },
 
@@ -86,20 +96,20 @@ export const posts: Post[] = [
   {
     id: 'p-chair', kind: 'listing', type: 'good', ownerId: 'max', title: 'Desk chair',
     description: 'Black mesh rolling chair, adjustable height, one small scuff on the back. Sturdy and comfortable for long study nights.',
-    category: 'Furniture', images: ['photos/chair.jpg'], createdAt: daysAgo(2), condition: 'Good', pickupArea: 'North Grounds',
-    frequency: 'one-time', acceptKind: 'both', tradeOptions: ['Desk lamp', 'Gel manicure', 'Coffee'], openToOther: true, status: 'live',
+    category: 'Furniture', images: ['photos/chair.jpg'], createdAt: daysAgo(2), condition: 'Good',
+    frequency: 'one-time', acceptKind: 'both', tradeOptions: ['Statics textbook', 'Guitar lessons'], openToOther: true, status: 'live',
   },
   {
     id: 'p-bikefix', kind: 'listing', type: 'service', ownerId: 'max', title: 'Bike tune-ups',
     description: 'Brake adjustment, chain cleaning, flat repair, derailleur tuning. I have my own stand and tools.',
     category: 'Tech help', images: ['photos/tools.jpg'], createdAt: daysAgo(14), frequency: 'recurring', acceptKind: 'both',
-    tradeOptions: ['Meal swipe', 'Snacks', 'Tutoring'], openToOther: true, status: 'live',
+    tradeOptions: ['Statics textbook', 'Guitar lessons'], openToOther: true, status: 'live',
   },
   {
     id: 'p-headphones', kind: 'listing', type: 'good', ownerId: 'max', title: 'Over-ear headphones',
     description: 'Noise cancelling, case and cable included. Upgraded so these are looking for a new desk.',
-    category: 'Electronics', images: ['photos/headphones.jpg'], createdAt: daysAgo(5), condition: 'Like new', pickupArea: 'North Grounds',
-    frequency: 'one-time', acceptKind: 'goods', tradeOptions: ['Meal swipe', 'Desk lamp'], openToOther: false, status: 'live',
+    category: 'Electronics', images: ['photos/headphones.jpg'], createdAt: daysAgo(5), condition: 'Like new',
+    frequency: 'one-time', acceptKind: 'goods', tradeOptions: ['Statics textbook'], openToOther: false, status: 'live',
   },
 
   // ---------- Priya ----------
@@ -107,18 +117,18 @@ export const posts: Post[] = [
     id: 'p-calc', kind: 'listing', type: 'service', ownerId: 'priya', title: 'Calculus tutoring',
     description: 'MATH 1210/1220 and 1310. I tutored for the math department last year. One hour sessions in Clemons.',
     category: 'Tutoring', images: ['photos/chalkboard.jpg'], createdAt: daysAgo(6), frequency: 'one-time', acceptKind: 'both',
-    social: 'priya.studies', tradeOptions: ['Coffee', 'Spanish practice'], openToOther: true, status: 'live',
+    social: 'priya.studies', tradeOptions: ['Ride to the airport'], openToOther: true, status: 'live',
   },
   {
     id: 'p-textbooks', kind: 'listing', type: 'good', ownerId: 'priya', title: 'Organic chemistry textbooks',
     description: 'Klein Organic Chemistry 4th edition plus the solutions manual. Some highlighting in the first six chapters.',
-    category: 'Books & supplies', images: ['photos/books.jpg'], createdAt: daysAgo(8), condition: 'Good', pickupArea: 'JPA / Hospital',
-    frequency: 'one-time', acceptKind: 'both', tradeOptions: ['Coffee', 'Snacks'], openToOther: true, status: 'live',
+    category: 'Books & supplies', images: ['photos/books.jpg'], createdAt: daysAgo(8), condition: 'Good',
+    frequency: 'one-time', acceptKind: 'both', tradeOptions: ['Ride to the airport'], openToOther: true, status: 'live',
   },
   {
-    id: 'r-ride-priya', kind: 'request', type: 'service', ownerId: 'priya', title: 'Need a ride to the airport',
+    id: 'r-ride-priya', kind: 'request', type: 'service', ownerId: 'priya', title: 'Ride to the airport',
     description: 'Flying out for winter break, early morning. Happy to cover gas and throw in tutoring.',
-    category: 'Rides & errands', images: ['photos/airplane.jpg'], createdAt: daysAgo(2), tradeOptions: ['Tutoring', 'Coffee'],
+    category: 'Rides & errands', images: ['photos/airplane.jpg'], createdAt: daysAgo(2), tradeOptions: ['Calculus tutoring'],
     openToOther: true, status: 'open', neededBy: dateIn(13),
   },
 
@@ -127,18 +137,18 @@ export const posts: Post[] = [
     id: 'p-gradphotos', kind: 'listing', type: 'service', ownerId: 'leo', title: 'Grad photo session',
     description: 'One hour session around the Rotunda and the Lawn, 25 edited photos delivered in a week.',
     category: 'Photo & video', images: ['photos/camera.jpg'], createdAt: daysAgo(4), frequency: 'one-time', acceptKind: 'both',
-    social: 'leo.shoots', tradeOptions: ['Haircut', 'Meal swipe', 'Gel manicure'], openToOther: true, status: 'live',
+    social: 'leo.shoots', tradeOptions: ['Tripod'], openToOther: true, status: 'live',
   },
   {
     id: 'p-backpack', kind: 'listing', type: 'good', ownerId: 'leo', title: 'Camera backpack',
     description: 'Padded insert, fits a body and two lenses, laptop sleeve. Water resistant.',
-    category: 'Clothing', images: ['photos/backpack.jpg'], createdAt: daysAgo(7), condition: 'Good', pickupArea: 'The Corner',
-    frequency: 'one-time', acceptKind: 'both', tradeOptions: ['Snacks', 'Coffee'], openToOther: true, status: 'live',
+    category: 'Clothing', images: ['photos/backpack.jpg'], createdAt: daysAgo(7), condition: 'Good',
+    frequency: 'one-time', acceptKind: 'both', tradeOptions: ['Tripod'], openToOther: true, status: 'live',
   },
   {
-    id: 'r-tripod-leo', kind: 'request', type: 'good', ownerId: 'leo', title: 'Looking for a tripod',
+    id: 'r-tripod-leo', kind: 'request', type: 'good', ownerId: 'leo', title: 'Tripod',
     description: 'Anything that holds a mirrorless body steady. Shooting a club event soon.',
-    category: 'Electronics', images: ['photos/tripod.jpg'], createdAt: daysAgo(3), tradeOptions: ['Photos', 'Coffee'],
+    category: 'Electronics', images: ['photos/tripod.jpg'], createdAt: daysAgo(3), tradeOptions: ['Grad photo session'],
     openToOther: true, status: 'open', neededBy: dateIn(3),
   },
 
@@ -146,20 +156,20 @@ export const posts: Post[] = [
   {
     id: 'p-fridge', kind: 'listing', type: 'good', ownerId: 'jordan', title: 'Mini fridge',
     description: 'Compact 1.7 cu ft fridge with a tiny freezer shelf. Clean, works perfectly, I ended up with two.',
-    category: 'Kitchen', images: ['photos/fridge.jpg'], createdAt: daysAgo(1), condition: 'Good', pickupArea: 'Central Grounds',
-    frequency: 'one-time', acceptKind: 'both', tradeOptions: ['Desk lamp', 'Textbooks', 'Tutoring'], openToOther: true, status: 'live',
+    category: 'Kitchen', images: ['photos/fridge.jpg'], createdAt: daysAgo(1), condition: 'Good',
+    frequency: 'one-time', acceptKind: 'both', tradeOptions: ['Bike'], openToOther: true, status: 'live',
   },
   {
-    id: 'r-bike-jordan', kind: 'request', type: 'good', ownerId: 'jordan', title: 'Looking for a bike',
+    id: 'r-bike-jordan', kind: 'request', type: 'good', ownerId: 'jordan', title: 'Bike',
     description: 'Anything rideable. I will take a project bike if it has a frame and two wheels.',
-    category: 'Sports & outdoors', images: ['photos/bike-parked.jpg'], createdAt: daysAgo(5), tradeOptions: ['Textbooks', 'Mini fridge'],
+    category: 'Sports & outdoors', images: ['photos/bike-parked.jpg'], createdAt: daysAgo(5), tradeOptions: ['Mini fridge', 'Dorm haircuts'],
     openToOther: true, status: 'open', neededBy: null,
   },
   {
-    id: 'r-haircut-jordan', kind: 'request', type: 'service', ownerId: 'jordan', title: 'Need a haircut before formal',
+    id: 'r-haircut-jordan', kind: 'request', type: 'service', ownerId: 'jordan', title: 'Haircut before formal',
     description: 'Simple trim, nothing fancy. Formal is at the end of the week.',
-    category: 'Beauty', images: ['photos/scissors.jpg'], createdAt: daysAgo(1), tradeOptions: ['Snacks', 'Laundry pods'],
-    openToOther: true, status: 'open', neededBy: dateIn(4),
+    category: 'Beauty', images: ['photos/scissors.jpg'], createdAt: daysAgo(1), tradeOptions: [],
+    openToOther: true, status: 'closed', neededBy: dateIn(4),
   },
 
   // ---------- Nina ----------
@@ -167,27 +177,126 @@ export const posts: Post[] = [
     id: 'p-cake', kind: 'listing', type: 'service', ownerId: 'nina', title: 'Custom birthday cakes',
     description: 'Two layer cakes with hand lettered messages. Give me three days notice and a flavor.',
     category: 'Food', images: ['photos/cake.jpg'], createdAt: daysAgo(10), frequency: 'recurring', acceptKind: 'both',
-    social: 'nina.bakes', tradeOptions: ['Gel manicure', 'Photos', 'Ride to the airport'], openToOther: true, status: 'live',
+    social: 'nina.bakes', tradeOptions: ['Standing easel', 'Brow threading'], openToOther: true, status: 'live',
   },
   {
     id: 'p-posters', kind: 'listing', type: 'good', ownerId: 'nina', title: 'Hand-painted dorm posters',
     description: 'Three 18x24 acrylic posters, abstract shapes in warm colors. Taking up wall space I no longer have.',
-    category: 'Dorm decor', images: ['photos/painting.jpg'], createdAt: daysAgo(12), condition: 'New', pickupArea: 'Rugby Road',
-    frequency: 'recurring', acceptKind: 'both', tradeOptions: ['Coffee', 'Snacks'], openToOther: true, status: 'live',
+    category: 'Dorm decor', images: ['photos/painting.jpg'], createdAt: daysAgo(12), condition: 'New',
+    frequency: 'one-time', acceptKind: 'both', tradeOptions: ['Standing easel', 'Brow threading'], openToOther: true, status: 'live',
   },
   {
-    id: 'r-easel-nina', kind: 'request', type: 'good', ownerId: 'nina', title: 'Looking for a standing easel',
+    id: 'r-easel-nina', kind: 'request', type: 'good', ownerId: 'nina', title: 'Standing easel',
     description: 'Wooden or aluminum, anything that holds a 24 inch canvas.',
-    category: 'Other', images: ['photos/canvas.jpg'], createdAt: daysAgo(6), tradeOptions: ['Custom cake', 'Posters'],
+    category: 'Other', images: ['photos/canvas.jpg'], createdAt: daysAgo(6), tradeOptions: ['Custom birthday cakes', 'Hand-painted dorm posters'],
     openToOther: true, status: 'open', neededBy: dateIn(20),
   },
   {
-    id: 'r-brow-nina', kind: 'request', type: 'service', ownerId: 'nina', title: 'Looking for brow threading',
+    id: 'r-brow-nina', kind: 'request', type: 'service', ownerId: 'nina', title: 'Brow threading',
     description: 'Someone who threads and is not booked three weeks out. Happy to trade baked goods.',
-    category: 'Beauty', images: ['photos/makeup.jpg'], createdAt: daysAgo(4), tradeOptions: ['Custom cake', 'Posters'],
+    category: 'Beauty', images: ['photos/makeup.jpg'], createdAt: daysAgo(4), tradeOptions: ['Custom birthday cakes', 'Hand-painted dorm posters'],
     openToOther: true, status: 'open', neededBy: dateIn(10),
   },
 ]
+
+const PREVIOUS_DEMO_TRADE_OPTIONS: Record<string, string[]> = {
+  'p-lamp': ['Meal swipe', 'Coffee'],
+  'p-gel': ['Meal swipe', 'Brow threading'],
+  'p-bike': ['Desk chair', 'Mini fridge'],
+  'p-gradphotos-amber': ['Coffee'],
+  'p-chair': ['Desk lamp', 'Gel manicure', 'Coffee'],
+  'p-bikefix': ['Meal swipe', 'Snacks', 'Tutoring'],
+  'p-headphones': ['Meal swipe', 'Desk lamp'],
+  'p-calc': ['Coffee', 'Spanish practice'],
+  'p-textbooks': ['Coffee', 'Snacks'],
+  'p-gradphotos': ['Haircut', 'Meal swipe', 'Gel manicure'],
+  'p-backpack': ['Snacks', 'Coffee'],
+  'p-fridge': ['Desk lamp', 'Textbooks', 'Tutoring'],
+  'p-cake': ['Gel manicure', 'Photos', 'Ride to the airport'],
+  'p-posters': ['Coffee', 'Snacks'],
+  'p-guitar': ['Bike', 'Headphones', 'Tutoring'],
+  'p-records': ['Coffee', 'Snacks'],
+  'p-plants': ['Coffee', 'Meal swipe', 'Posters'],
+  'p-coats': ['Gel manicure', 'Textbooks'],
+  'p-laptopstand': ['Coffee', 'Desk lamp'],
+  'p-tripod': ['Photos', 'Meal swipe'],
+  'p-citybike': ['Bike tune-up', 'Desk chair'],
+  'p-mugs': ['Coffee', 'Custom cake', 'Plants'],
+  'p-oldchair': ['Coffee'],
+  'p-lessons': ['Meal swipe', 'Tutoring', 'Haircut'],
+  'p-mealprep': ['Textbooks', 'Ride to the airport', 'Gel manicure'],
+  'p-haircuts': ['Snacks', 'Meal swipe', 'Photos'],
+  'p-makeup': ['Grad photos', 'Coffee'],
+  'p-proofread': ['Coffee', 'Meal swipe'],
+  'p-headshots': ['Meal swipe', 'Essay proofreading'],
+  'r-ride-priya': ['Tutoring', 'Coffee'],
+  'r-tripod-leo': ['Photos', 'Coffee'],
+  'r-bike-jordan': ['Textbooks', 'Mini fridge'],
+  'r-haircut-jordan': ['Snacks', 'Laundry pods'],
+  'r-easel-nina': ['Custom cake', 'Posters'],
+  'r-brow-nina': ['Custom cake', 'Posters'],
+  'r-guitar-tess': ['Meal prep', 'Plants'],
+  'r-coffee-sam': ['Guitar lesson', 'Novels'],
+  'r-textbook-max': ['Bike tune-up', 'Tripod'],
+  'r-coat-priya': ['Tutoring', 'Essay proofreading'],
+  'r-lamp-leo': ['Headshots', 'Photos'],
+  'r-movers-tess': ['Meal prep', 'Plants'],
+  'r-lessons-max': ['Bike tune-up', 'Meal swipe'],
+  'r-photos-sam': ['Guitar lesson', 'Novels'],
+  'r-tutor-jordan': ['Haircut', 'Snacks'],
+  'r-mirror-amber': ['Gel manicure'],
+}
+
+const PREVIOUS_V13_TRADE_OPTIONS: Record<string, string[]> = {
+  'r-chair-amber': ['Desk lamp', 'Gel manicure'],
+  'p-haircuts': ['Bike', 'Haircut before formal'],
+  'p-citybike': ['Bike', 'Haircut before formal'],
+  'p-fridge': ['Bike', 'Haircut before formal'],
+  'p-guitar': ['Coffee maker', 'Photos of my open mic set'],
+  'p-records': ['Coffee maker', 'Photos of my open mic set'],
+  'p-lessons': ['Coffee maker', 'Photos of my open mic set'],
+}
+
+export function migrateDemoTradeOptions(savedPosts: Post[]) {
+  const currentOptions = new Map(posts.map(post => [post.id, post.tradeOptions]))
+  for (const post of savedPosts) {
+    const previous = PREVIOUS_V13_TRADE_OPTIONS[post.id] || PREVIOUS_DEMO_TRADE_OPTIONS[post.id]
+    const current = currentOptions.get(post.id)
+    const matchesPrevious = previous && JSON.stringify(post.tradeOptions) === JSON.stringify(previous)
+    if (matchesPrevious && current) {
+      post.tradeOptions = [...current]
+    }
+    if (post.id === 'r-haircut-jordan' && matchesPrevious) {
+      post.status = 'closed'
+    }
+    if (post.id === 'r-coffee-sam' && post.title === 'Coffee maker') {
+      post.title = 'Electric kettle'
+      if (post.description === 'Drip or French press. My roommate took ours home.') {
+        post.description = 'Any small countertop kettle. My last one stopped heating.'
+      }
+      if (post.images.length === 1 && post.images[0] === 'photos/coffee.jpg') {
+        post.images = ['photos/cooking.jpg']
+      }
+    }
+  }
+}
+
+export function migrateDemoConversationExamples(conversations: Conversation[]) {
+  const updates: Record<string, Record<string, string>> = {
+    'c-max': { 'It is! I am open to a meal swipe or coffee for it.': 'It is! I am looking for a desk chair in exchange.' },
+    'c-jordan-priya': {
+      'You are a lifesaver. I can do a haircut or bring snacks, your pick.': 'You are a lifesaver. I can offer my dorm haircut listing.',
+      'Snacks, obviously. Thursday evening in Clemons?': 'That works. Thursday evening in Clemons?',
+    },
+  }
+  for (const conversation of conversations) {
+    const messages = updates[conversation.id]
+    if (!messages) continue
+    for (const message of conversation.messages) {
+      if (messages[message.text]) message.text = messages[message.text]
+    }
+  }
+}
 
 export const conversations: Conversation[] = [
   // Negotiating with a pending trade proposal, Amber <-> Max
@@ -196,7 +305,7 @@ export const conversations: Conversation[] = [
     readAt: { amber: daysAgo(1), max: minsAgo(2) },
     messages: [
       { id: 'm1', senderId: 'max', text: 'Hey! Is the desk lamp still available?', at: minsAgo(180) },
-      { id: 'm2', senderId: 'amber', text: 'It is! I am open to a meal swipe or coffee for it.', at: minsAgo(140) },
+      { id: 'm2', senderId: 'amber', text: 'It is! I am looking for a desk chair in exchange.', at: minsAgo(140) },
       { id: 'm3', senderId: 'max', text: 'I actually have a desk chair I am trying to move. Would you consider swapping?', at: minsAgo(3) },
       { id: 'm4', senderId: 'system', text: 'Max R. proposed a trade.', at: minsAgo(2) },
     ],
@@ -313,7 +422,7 @@ export const conversations: Conversation[] = [
   },
 ]
 
-const emptyUser = (): UserData => ({ saved: [], groups: [], wishlists: [] })
+const emptyUser = (): UserData => ({ saved: [], groups: [] })
 
 export const userData: Record<string, UserData> = {
   amber: {
@@ -326,33 +435,13 @@ export const userData: Record<string, UserData> = {
       { postId: 'p-fridge', groupId: 'g-dorm', savedAt: daysAgo(1) },
       { postId: 'p-calc', groupId: 'g-services', savedAt: daysAgo(4) },
       { postId: 'p-cake', groupId: 'g-services', savedAt: daysAgo(5) },
-      { postId: 'r-bike-jordan', groupId: null, savedAt: daysAgo(3) },
-    ],
-    wishlists: [
-      {
-        id: 'w-room', name: 'Dorm glow-up',
-        items: [
-          { id: 'wi1', text: 'Standing mirror', note: 'Full length, any frame', done: false },
-          { id: 'wi2', text: 'String lights', done: false },
-          { id: 'wi3', text: 'Desk chair', note: 'Mesh back if possible', done: false },
-        ],
-      },
-      {
-        id: 'w-spring', name: 'Spring semester',
-        items: [
-          { id: 'wi4', text: 'CHEM 1410 textbook', done: false },
-          { id: 'wi5', text: 'Tennis racket', done: true },
-        ],
-      },
     ],
   },
   max: {
     groups: [{ id: 'g-max-1', name: 'Dorm upgrades' }],
     saved: [
       { postId: 'p-lamp', groupId: 'g-max-1', savedAt: daysAgo(1) },
-      { postId: 'r-brow-nina', groupId: null, savedAt: daysAgo(2) },
     ],
-    wishlists: [{ id: 'w-max', name: 'Shop list', items: [{ id: 'wi6', text: 'Bike repair stand', done: false }] }],
   },
   priya: emptyUser(),
   leo: emptyUser(),
@@ -366,11 +455,13 @@ export const userData: Record<string, UserData> = {
 
 students.push(
   {
-    id: 'sam', name: 'Sam O.', campus: "UVA '27", homeArea: 'Rugby Road', bio: 'Music minor. Guitar lessons, open mics, and too many records.',
+    id: 'sam', name: 'Sam O.', verified: false, classYear: '2027', major: 'Music',
+    bio: 'Music minor. Guitar lessons, open mics, and too many records.',
     instagram: 'sam.strums', avatar: '', color: '#cdeae6', successfulTrades: 9, ratingSum: 42.3, ratingCount: 9,
   },
   {
-    id: 'tess', name: 'Tess W.', campus: "UVA '26", homeArea: 'Off Grounds', bio: 'Environmental science. I grow more plants than my apartment can hold and I meal prep on Sundays.',
+    id: 'tess', name: 'Tess W.', verified: false, classYear: '2026', major: 'Environmental Science',
+    bio: 'Environmental science. I grow more plants than my apartment can hold and I meal prep on Sundays.',
     avatar: '', color: '#e9e2c8', successfulTrades: 5, ratingSum: 24, ratingCount: 5,
   },
 )
@@ -379,7 +470,7 @@ type Extra = Partial<Post> & Pick<Post, 'id' | 'ownerId' | 'title' | 'descriptio
 
 const good = (e: Extra): Post => ({
   kind: 'listing', type: 'good', images: [`photos/${e.photo}.jpg`], createdAt: daysAgo(e.days), condition: 'Good',
-  pickupArea: 'Central Grounds', frequency: 'one-time', acceptKind: 'both', tradeOptions: [], openToOther: true, status: 'live', ...e,
+  frequency: 'one-time', acceptKind: 'both', tradeOptions: [], openToOther: true, status: 'live', ...e,
 } as Post)
 const service = (e: Extra): Post => ({
   kind: 'listing', type: 'service', images: [`photos/${e.photo}.jpg`], createdAt: daysAgo(e.days),
@@ -392,65 +483,65 @@ const request = (e: Extra & { type: Post['type'] }): Post => ({
 
 posts.push(
   // goods
-  good({ id: 'p-guitar', ownerId: 'sam', title: 'Acoustic guitar', photo: 'guitar', days: 2, category: 'Other', condition: 'Good', pickupArea: 'Rugby Road',
+  good({ id: 'p-guitar', ownerId: 'sam', title: 'Acoustic guitar', photo: 'guitar', days: 2, category: 'Other', condition: 'Good',
     description: 'Full size dreadnought with a gig bag. A few dings on the body, plays and stays in tune. Great first guitar.',
-    tradeOptions: ['Bike', 'Headphones', 'Tutoring'] }),
-  good({ id: 'p-records', ownerId: 'sam', title: 'Paperback novel bundle', photo: 'books-row', days: 6, category: 'Books & supplies', condition: 'Well-loved', pickupArea: 'Rugby Road',
-    description: 'Seven novels from my lit seminars. Spines are creased, pages are clean.', tradeOptions: ['Coffee', 'Snacks'] }),
-  good({ id: 'p-plants', ownerId: 'tess', title: 'Potted cactus garden', photo: 'plant', days: 1, category: 'Dorm decor', condition: 'New', pickupArea: 'Off Grounds', frequency: 'recurring',
-    description: 'Small terracotta pot with five cacti I propagated. Needs water about twice a month. I have several.', tradeOptions: ['Coffee', 'Meal swipe', 'Posters'] }),
-  good({ id: 'p-coats', ownerId: 'tess', title: 'Thrifted spring wardrobe', photo: 'clothes', days: 9, category: 'Clothing', condition: 'Like new', pickupArea: 'Off Grounds',
-    description: 'Six linen and cotton tops, sizes S to M. Washed and ready. Take one or take the rack.', tradeOptions: ['Gel manicure', 'Textbooks'], acceptKind: 'both' }),
-  good({ id: 'p-laptopstand', ownerId: 'priya', title: 'Laptop and desk setup', photo: 'laptop', days: 3, category: 'Electronics', condition: 'Like new', pickupArea: 'JPA / Hospital',
-    description: 'Aluminium laptop stand and a glass desk vase. Bought for a room I no longer have.', tradeOptions: ['Coffee', 'Desk lamp'] }),
-  good({ id: 'p-tripod', ownerId: 'max', title: 'Camera tripod', photo: 'tripod', days: 4, category: 'Electronics', condition: 'Good', pickupArea: 'North Grounds',
-    description: 'Aluminium tripod, extends to about five feet, quick release plate included.', tradeOptions: ['Photos', 'Meal swipe'] }),
-  good({ id: 'p-citybike', ownerId: 'jordan', title: 'City bike with basket', photo: 'bike-parked', days: 11, category: 'Sports & outdoors', condition: 'Fair', pickupArea: 'Central Grounds',
-    description: 'Silver step-through with a rear rack. Front tyre needs air and the bell is rusty, otherwise solid.', tradeOptions: ['Bike tune-up', 'Desk chair'] }),
-  good({ id: 'p-mugs', ownerId: 'nina', title: 'Hand-glazed coffee mugs', photo: 'coffee', days: 5, category: 'Kitchen', condition: 'New', pickupArea: 'Rugby Road', frequency: 'recurring',
-    description: 'Set of two mugs from my ceramics studio. Dishwasher safe, every pair a little different.', tradeOptions: ['Coffee', 'Custom cake', 'Plants'] }),
+    tradeOptions: ['Electric kettle', 'Photos of my open mic set'] }),
+  good({ id: 'p-records', ownerId: 'sam', title: 'Paperback novel bundle', photo: 'books-row', days: 6, category: 'Books & supplies', condition: 'Well-loved',
+    description: 'Seven novels from my lit seminars. Spines are creased, pages are clean.', tradeOptions: ['Electric kettle', 'Photos of my open mic set'] }),
+  good({ id: 'p-plants', ownerId: 'tess', title: 'Potted cactus garden', photo: 'plant', days: 1, category: 'Dorm decor', condition: 'New',
+    description: 'Small terracotta pot with five cacti I propagated. Needs water about twice a month. I have several.', tradeOptions: ['Beginner guitar', 'Help moving a couch'] }),
+  good({ id: 'p-coats', ownerId: 'tess', title: 'Thrifted spring wardrobe', photo: 'clothes', days: 9, category: 'Clothing', condition: 'Like new',
+    description: 'Six linen and cotton tops, sizes S to M. Washed and ready. Take one or take the rack.', tradeOptions: ['Beginner guitar', 'Help moving a couch'], acceptKind: 'both' }),
+  good({ id: 'p-laptopstand', ownerId: 'priya', title: 'Laptop and desk setup', photo: 'laptop', days: 3, category: 'Electronics', condition: 'Like new',
+    description: 'Aluminium laptop stand and a glass desk vase. Bought for a room I no longer have.', tradeOptions: ['Ride to the airport'] }),
+  good({ id: 'p-tripod', ownerId: 'max', title: 'Camera tripod', photo: 'tripod', days: 4, category: 'Electronics', condition: 'Good',
+    description: 'Aluminium tripod, extends to about five feet, quick release plate included.', tradeOptions: ['Statics textbook'] }),
+  good({ id: 'p-citybike', ownerId: 'jordan', title: 'City bike with basket', photo: 'bike-parked', days: 11, category: 'Sports & outdoors', condition: 'Fair',
+    description: 'Silver step-through with a rear rack. Front tyre needs air and the bell is rusty, otherwise solid.', tradeOptions: ['Chemistry tutor'] }),
+  good({ id: 'p-mugs', ownerId: 'nina', title: 'Hand-glazed coffee mugs', photo: 'coffee', days: 5, category: 'Kitchen', condition: 'New',
+    description: 'Set of two mugs from my ceramics studio. Dishwasher safe, every pair a little different.', tradeOptions: ['Standing easel', 'Brow threading'] }),
   // a past listing for someone other than Amber
-  good({ id: 'p-oldchair', ownerId: 'max', title: 'Folding study chair', photo: 'chair', days: 60, category: 'Furniture', status: 'ended', pickupArea: 'North Grounds',
-    description: 'Ended after the semester rush.', tradeOptions: ['Coffee'] }),
+  good({ id: 'p-oldchair', ownerId: 'max', title: 'Folding study chair', photo: 'chair', days: 60, category: 'Furniture', status: 'ended',
+    description: 'Ended after the semester rush.', tradeOptions: ['Statics textbook'] }),
 
   // services
   service({ id: 'p-lessons', ownerId: 'sam', title: 'Beginner guitar lessons', photo: 'guitar', days: 3, category: 'Music', social: 'sam.strums',
     description: 'Forty five minute lessons in the music library practice rooms. Chords, strumming, and one song you actually like by week three.',
-    tradeOptions: ['Meal swipe', 'Tutoring', 'Haircut'] }),
+    tradeOptions: ['Electric kettle', 'Photos of my open mic set'] }),
   service({ id: 'p-mealprep', ownerId: 'tess', title: 'Sunday meal prep', photo: 'cooking', days: 2, category: 'Food',
     description: 'I cook four vegetarian lunches for you on Sunday, you bring containers. Rotating menu, always one stir fry.',
-    tradeOptions: ['Textbooks', 'Ride to the airport', 'Gel manicure'], acceptKind: 'both' }),
+    tradeOptions: ['Beginner guitar', 'Help moving a couch'], acceptKind: 'both' }),
   service({ id: 'p-haircuts', ownerId: 'jordan', title: 'Dorm haircuts', photo: 'scissors', days: 7, category: 'Beauty', frequency: 'recurring',
-    description: 'Trims and simple fades in the first floor lounge. I cut hair for my whole hall last year.', tradeOptions: ['Snacks', 'Meal swipe', 'Photos'] }),
+    description: 'Trims and simple fades in the first floor lounge. I cut hair for my whole hall last year.', tradeOptions: ['Bike'] }),
   service({ id: 'p-makeup', ownerId: 'nina', title: 'Formal makeup', photo: 'makeup', days: 8, category: 'Beauty', frequency: 'one-time', social: 'nina.bakes',
-    description: 'Soft glam for formals and grad photos. I bring my own kit and sanitised brushes. About forty minutes.', tradeOptions: ['Grad photos', 'Coffee'] }),
+    description: 'Soft glam for formals and grad photos. I bring my own kit and sanitised brushes. About forty minutes.', tradeOptions: ['Standing easel', 'Brow threading'] }),
   service({ id: 'p-proofread', ownerId: 'priya', title: 'Essay proofreading', photo: 'laptop', days: 5, category: 'Tutoring', frequency: 'one-time',
-    description: 'Grammar, structure and citations for essays up to ten pages. Two day turnaround.', tradeOptions: ['Coffee', 'Meal swipe'], acceptKind: 'both' }),
+    description: 'Grammar, structure and citations for essays up to ten pages. Two day turnaround.', tradeOptions: ['Ride to the airport'], acceptKind: 'both' }),
   service({ id: 'p-headshots', ownerId: 'leo', title: 'LinkedIn headshots', photo: 'tripod', days: 9, category: 'Photo & video', frequency: 'recurring', social: 'leo.shoots',
-    description: 'Fifteen minutes against a clean wall in good light, five edited photos the same evening.', tradeOptions: ['Meal swipe', 'Essay proofreading'] }),
+    description: 'Fifteen minutes against a clean wall in good light, five edited photos the same evening.', tradeOptions: ['Tripod'] }),
 
   // requests
-  request({ id: 'r-guitar-tess', ownerId: 'tess', type: 'good', title: 'Looking for a beginner guitar', photo: 'guitar', days: 2, category: 'Other',
-    description: 'Borrow or keep. I want to learn over winter break.', tradeOptions: ['Meal prep', 'Plants'], neededBy: dateIn(9) }),
-  request({ id: 'r-coffee-sam', ownerId: 'sam', type: 'good', title: 'Looking for a coffee maker', photo: 'coffee', days: 3, category: 'Kitchen',
-    description: 'Drip or French press. My roommate took ours home.', tradeOptions: ['Guitar lesson', 'Novels'], neededBy: dateIn(2) }),
-  request({ id: 'r-textbook-max', ownerId: 'max', type: 'good', title: 'Looking for a statics textbook', photo: 'books', days: 4, category: 'Books & supplies',
-    description: 'Hibbeler, any recent edition. Only need it through finals.', tradeOptions: ['Bike tune-up', 'Tripod'], neededBy: dateIn(5) }),
-  request({ id: 'r-coat-priya', ownerId: 'priya', type: 'good', title: 'Looking for a winter coat', photo: 'clothes', days: 6, category: 'Clothing',
-    description: 'Size small, anything warm. Mine did not survive the laundry room.', tradeOptions: ['Tutoring', 'Essay proofreading'] }),
-  request({ id: 'r-lamp-leo', ownerId: 'leo', type: 'good', title: 'Looking for a desk lamp', photo: 'lamp', days: 1, category: 'Dorm decor',
-    description: 'Something bright for editing at night.', tradeOptions: ['Headshots', 'Photos'], neededBy: dateIn(6) }),
-  request({ id: 'r-movers-tess', ownerId: 'tess', type: 'service', title: 'Need help moving a couch', photo: 'chair', days: 2, category: 'Rides & errands',
-    description: 'Two flights of stairs, one couch. Twenty minutes of your life.', tradeOptions: ['Meal prep', 'Plants'], neededBy: dateIn(1) }),
-  request({ id: 'r-lessons-max', ownerId: 'max', type: 'service', title: 'Looking for guitar lessons', photo: 'guitar', days: 5, category: 'Music',
-    description: 'Total beginner. I own a guitar and one chord.', tradeOptions: ['Bike tune-up', 'Meal swipe'] }),
-  request({ id: 'r-photos-sam', ownerId: 'sam', type: 'service', title: 'Need photos of my open mic set', photo: 'camera', days: 1, category: 'Photo & video',
-    description: 'Thursday night at the coffeehouse, three songs. Ten good photos is plenty.', tradeOptions: ['Guitar lesson', 'Novels'], neededBy: dateIn(5) }),
-  request({ id: 'r-tutor-jordan', ownerId: 'jordan', type: 'service', title: 'Need a chemistry tutor', photo: 'chalkboard', days: 3, category: 'Tutoring',
-    description: 'CHEM 1410, the final is coming and stoichiometry is not my friend.', tradeOptions: ['Haircut', 'Snacks'], neededBy: dateIn(8) }),
+  request({ id: 'r-guitar-tess', ownerId: 'tess', type: 'good', title: 'Beginner guitar', photo: 'guitar', days: 2, category: 'Other',
+    description: 'Borrow or keep. I want to learn over winter break.',     tradeOptions: ['Sunday meal prep', 'Potted cactus garden'], neededBy: dateIn(9) }),
+  request({   id: 'r-coffee-sam', ownerId: 'sam', type: 'good', title: 'Electric kettle', photo: 'cooking', days: 3, category: 'Kitchen',
+  description: 'Any small countertop kettle. My last one stopped heating.', tradeOptions: ['Beginner guitar lessons', 'Paperback novel bundle'], neededBy: dateIn(2) }),
+  request({ id: 'r-textbook-max', ownerId: 'max', type: 'good', title: 'Statics textbook', photo: 'books', days: 4, category: 'Books & supplies',
+    description: 'Hibbeler, any recent edition. Only need it through finals.', tradeOptions: ['Bike tune-ups', 'Camera tripod'], neededBy: dateIn(5) }),
+  request({ id: 'r-coat-priya', ownerId: 'priya', type: 'good', title: 'Winter coat', photo: 'clothes', days: 6, category: 'Clothing',
+    description: 'Size small, anything warm. Mine did not survive the laundry room.', tradeOptions: ['Calculus tutoring', 'Essay proofreading'] }),
+  request({ id: 'r-lamp-leo', ownerId: 'leo', type: 'good', title: 'Desk lamp', photo: 'lamp', days: 1, category: 'Dorm decor',
+    description: 'Something bright for editing at night.', tradeOptions: ['LinkedIn headshots', 'Grad photo session'], neededBy: dateIn(6) }),
+  request({ id: 'r-movers-tess', ownerId: 'tess', type: 'service', title: 'Help moving a couch', photo: 'chair', days: 2, category: 'Rides & errands',
+    description: 'Two flights of stairs, one couch. Twenty minutes of your life.', tradeOptions: ['Sunday meal prep', 'Potted cactus garden'], neededBy: dateIn(1) }),
+  request({ id: 'r-lessons-max', ownerId: 'max', type: 'service', title: 'Guitar lessons', photo: 'guitar', days: 5, category: 'Music',
+    description: 'Total beginner. I own a guitar and one chord.', tradeOptions: ['Bike tune-ups', 'Camera tripod'] }),
+  request({ id: 'r-photos-sam', ownerId: 'sam', type: 'service', title: 'Photos of my open mic set', photo: 'camera', days: 1, category: 'Photo & video',
+    description: 'Thursday night at the coffeehouse, three songs. Ten good photos is plenty.', tradeOptions: ['Beginner guitar lessons', 'Paperback novel bundle'], neededBy: dateIn(5) }),
+  request({ id: 'r-tutor-jordan', ownerId: 'jordan', type: 'service', title: 'Chemistry tutor', photo: 'chalkboard', days: 3, category: 'Tutoring',
+    description: 'CHEM 1410, the final is coming and stoichiometry is not my friend.', tradeOptions: ['Dorm haircuts', 'Mini fridge'], neededBy: dateIn(8) }),
   // a closed request so the Closed tab has an example
-  request({ id: 'r-mirror-amber', ownerId: 'amber', type: 'good', title: 'Looking for a standing mirror', photo: 'clothes', days: 30, category: 'Dorm decor',
-    description: 'Found one, thank you!', tradeOptions: ['Gel manicure'], status: 'closed' }),
+  request({ id: 'r-mirror-amber', ownerId: 'amber', type: 'good', title: 'Standing mirror', photo: 'clothes', days: 30, category: 'Dorm decor',
+    description: 'Found one, thank you!', tradeOptions: ['Gel manicures'], status: 'closed' }),
 )
 
 type Msg = [from: string, text: string, minsAgo: number]
@@ -575,8 +666,8 @@ conversations.push(
     id: 'c-jordan-priya', postId: 'r-tutor-jordan', participants: ['priya', 'jordan'], createdAt: daysAgo(2), readAt: { priya: minsAgo(30), jordan: minsAgo(45) },
     messages: thread([
       ['priya', 'I tutored 1410 last year. Happy to help before your final.', 60 * 20],
-      ['jordan', 'You are a lifesaver. I can do a haircut or bring snacks, your pick.', 60 * 19],
-      ['priya', 'Snacks, obviously. Thursday evening in Clemons?', 45],
+      ['jordan', 'You are a lifesaver. I can offer my dorm haircut listing.', 60 * 19],
+      ['priya', 'That works. Thursday evening in Clemons?', 45],
     ]),
     trade: noTrade('priya', 'jordan'),
   },
@@ -585,12 +676,12 @@ conversations.push(
 Object.assign(userData, {
   sam: { groups: [{ id: 'g-sam-1', name: 'For the apartment' }], saved: [
     { postId: 'p-mugs', groupId: 'g-sam-1', savedAt: daysAgo(2) }, { postId: 'p-plants', groupId: 'g-sam-1', savedAt: daysAgo(1) },
-    { postId: 'p-headshots', groupId: null, savedAt: daysAgo(3) } ], wishlists: [{ id: 'w-sam', name: 'Gear', items: [{ id: 'ws1', text: 'Capo', done: false }, { id: 'ws2', text: 'Mic stand', done: false }] }] },
-  tess: { groups: [], saved: [{ postId: 'p-guitar', groupId: null, savedAt: daysAgo(1) }, { postId: 'p-lessons', groupId: null, savedAt: daysAgo(1) }], wishlists: [] },
-  priya: { groups: [{ id: 'g-pri-1', name: 'Winter' }], saved: [{ postId: 'p-coats', groupId: 'g-pri-1', savedAt: daysAgo(2) }, { postId: 'p-bikefix', groupId: null, savedAt: daysAgo(4) }], wishlists: [] },
-  leo: { groups: [], saved: [{ postId: 'p-lamp', groupId: null, savedAt: daysAgo(1) }, { postId: 'p-tripod', groupId: null, savedAt: daysAgo(2) }], wishlists: [] },
-  jordan: { groups: [], saved: [{ postId: 'p-calc', groupId: null, savedAt: daysAgo(2) }], wishlists: [] },
-  nina: { groups: [], saved: [{ postId: 'p-gel', groupId: null, savedAt: daysAgo(20) }, { postId: 'p-plants', groupId: null, savedAt: daysAgo(1) }], wishlists: [] },
+    { postId: 'p-headshots', groupId: null, savedAt: daysAgo(3) } ] },
+  tess: { groups: [], saved: [{ postId: 'p-guitar', groupId: null, savedAt: daysAgo(1) }, { postId: 'p-lessons', groupId: null, savedAt: daysAgo(1) }] },
+  priya: { groups: [{ id: 'g-pri-1', name: 'Winter' }], saved: [{ postId: 'p-coats', groupId: 'g-pri-1', savedAt: daysAgo(2) }, { postId: 'p-bikefix', groupId: null, savedAt: daysAgo(4) }] },
+  leo: { groups: [], saved: [{ postId: 'p-lamp', groupId: null, savedAt: daysAgo(1) }, { postId: 'p-tripod', groupId: null, savedAt: daysAgo(2) }] },
+  jordan: { groups: [], saved: [{ postId: 'p-calc', groupId: null, savedAt: daysAgo(2) }] },
+  nina: { groups: [], saved: [{ postId: 'p-gel', groupId: null, savedAt: daysAgo(20) }, { postId: 'p-plants', groupId: null, savedAt: daysAgo(1) }] },
 })
 userData.amber.saved.push(
   { postId: 'p-guitar', groupId: null, savedAt: daysAgo(1) },
