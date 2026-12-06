@@ -1,0 +1,10 @@
+{
+  "description": "An imported-project setup utility that verifies bootstrap readiness and prepares deployment and preview configurations for reliable initial releases.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
