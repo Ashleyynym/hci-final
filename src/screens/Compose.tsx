@@ -37,7 +37,12 @@ async function fileToDataUrl(file: File): Promise<string> {
   })
 }
 
-export default function Compose({ editId, initialKind, initialType }: { editId?: string; initialKind?: PostKind; initialType?: ItemType }) {
+export default function Compose({ editId, initialKind, initialType, showBack = false }: {
+  editId?: string
+  initialKind?: PostKind
+  initialType?: ItemType
+  showBack?: boolean
+}) {
   const { state, me } = useStore()
   const actions = useActions()
   const toast = useToast()
@@ -139,7 +144,7 @@ export default function Compose({ editId, initialKind, initialType }: { editId?:
   return (
     <>
       <div className="topbar">
-        <button className="iconbtn" onClick={back} aria-label="Back"><Icon name="back" /></button>
+        {showBack && <button className="iconbtn" onClick={back} aria-label="Back"><Icon name="back" /></button>}
         <h1>{editing ? 'Edit post' : 'Create a post'}</h1>
       </div>
 

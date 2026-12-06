@@ -85,7 +85,7 @@ export default function OfferPicker({ convId, userId }: { convId: string; userId
           )
         })}
         {mine && (
-          <button className="pickcard add" onClick={() => navigate('/compose')}>
+          <button className="pickcard add" onClick={() => navigate('/compose?kind=listing')}>
             <span style={{ fontSize: 26 }} aria-hidden><Icon name="plus" /></span>
             <span className="tiny strong">Add listing</span>
           </button>

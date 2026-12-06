@@ -39,6 +39,7 @@ function Screen() {
         editId={route.query.get('edit') || undefined}
         initialKind={(route.query.get('kind') as any) || undefined}
         initialType={(route.query.get('type') as any) || undefined}
+        showBack={route.raw !== '/compose'}
       />
     )
     case 'inbox': return <Inbox />
