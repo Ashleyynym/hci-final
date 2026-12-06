@@ -37,11 +37,12 @@ async function fileToDataUrl(file: File): Promise<string> {
   })
 }
 
-export default function Compose({ editId, initialKind, initialType, showBack = false }: {
+export default function Compose({ editId, initialKind, initialType, showBack = false, returnTo }: {
   editId?: string
   initialKind?: PostKind
   initialType?: ItemType
   showBack?: boolean
+  returnTo?: string
 }) {
   const { state, me } = useStore()
   const actions = useActions()
@@ -136,7 +137,10 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
       navigate(`/p/${editing.id}`)
     } else {
       const id = actions.createPost(payload as any)
-      navigate(`/published/${id}`, { replace: true })
+      const successRoute = returnTo
+        ? `/published/${id}?returnTo=${encodeURIComponent(returnTo)}`
+        : `/published/${id}`
+      navigate(successRoute, { replace: true })
     }
   }
 

@@ -16,6 +16,10 @@ export function navigate(to: string, opts: { replace?: boolean } = {}) {
   window.dispatchEvent(new HashChangeEvent('hashchange'))
 }
 
+export function withReturnTo(to: string, returnTo: string) {
+  return `${to}${to.includes('?') ? '&' : '?'}returnTo=${encodeURIComponent(returnTo)}`
+}
+
 export function back() {
   if (window.history.length > 1) window.history.back()
   else navigate('/listings')

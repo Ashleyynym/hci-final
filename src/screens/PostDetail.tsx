@@ -1,6 +1,6 @@
 import { SaveHeart } from '../components'
 import { Icon } from '../icons'
-import { back, navigate } from '../router'
+import { navigate, withReturnTo } from '../router'
 import { rating, useActions, useStore } from '../store'
 import type { Post } from '../types'
 import { Avatar, Empty, Thumb, deadlineLabel, fmtDate, relTime, useToast } from '../ui'
@@ -17,7 +17,7 @@ const ACCEPT_LABEL: Record<string, string> = {
  *  - good listing:    details, actions stacked, seller, then their requests
  *  - request:         details and deadline, actions stacked, requester, then their listings
  */
-export default function PostDetail({ postId, fromPublished = false }: { postId: string; fromPublished?: boolean }) {
+export default function PostDetail({ postId, returnTo }: { postId: string; returnTo?: string }) {
   const { state } = useStore()
   const actions = useActions()
   const toast = useToast()
@@ -26,7 +26,7 @@ export default function PostDetail({ postId, fromPublished = false }: { postId: 
   if (!post) {
     return (
       <>
-        <div className="topbar"><button className="iconbtn" onClick={back} aria-label="Back"><Icon name="back" /></button><h1>Not found</h1></div>
+        <div className="topbar"><button className="iconbtn" onClick={() => navigate('/listings', { replace: true })} aria-label="Back to listings"><Icon name="back" /></button><h1>Not found</h1></div>
         <Empty icon="alert" title="This post is gone" note="It may have been deleted." />
       </>
     )
@@ -38,6 +38,9 @@ export default function PostDetail({ postId, fromPublished = false }: { postId: 
   const isRequest = post.kind === 'request'
   const isService = post.kind === 'listing' && post.type === 'service'
   const profileLink = mine ? '/profile' : `/u/${owner.id}`
+  const defaultDestination = isRequest ? '/requests' : '/listings'
+  const backDestination = returnTo || defaultDestination
+  const currentDetailPath = withReturnTo(`/p/${post.id}`, backDestination)
 
   const ownerListings = state.posts.filter(p => p.ownerId === owner.id && p.id !== post.id && p.kind === 'listing' && p.status === 'live')
   const ownerRequests = state.posts.filter(p => p.ownerId === owner.id && p.id !== post.id && p.kind === 'request' && p.status === 'open')
@@ -124,7 +127,7 @@ export default function PostDetail({ postId, fromPublished = false }: { postId: 
       <div className="section-title">{title}</div>
       <div className="hscroll">
         {list.slice(0, 6).map(p => (
-          <button key={p.id} className="hcard" onClick={() => navigate(`/p/${p.id}`)}>
+          <button key={p.id} className="hcard" onClick={() => navigate(withReturnTo(`/p/${p.id}`, currentDetailPath))}>
             <Thumb post={p} size="sm" />
             <div className="tiny strong">{p.title}</div>
             <div className="tiny muted">{sub(p)}</div>
@@ -166,11 +169,7 @@ export default function PostDetail({ postId, fromPublished = false }: { postId: 
 
   const topbar = (title: string) => (
     <div className="topbar">
-      <button
-        className="iconbtn"
-        onClick={fromPublished ? () => navigate(isRequest ? '/requests' : '/listings', { replace: true }) : back}
-        aria-label={fromPublished ? `Back to ${isRequest ? 'requests' : 'listings'}` : 'Back'}
-      >
+      <button className="iconbtn" onClick={() => navigate(backDestination, { replace: true })} aria-label="Back">
         <Icon name="back" />
       </button>
       <h1 style={{ fontSize: 18 }}>{title}</h1>

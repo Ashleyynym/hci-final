@@ -41,6 +41,7 @@ function Screen() {
         initialKind={(route.query.get('kind') as any) || undefined}
         initialType={(route.query.get('type') as any) || undefined}
         showBack={route.raw !== '/compose'}
+        returnTo={route.query.get('returnTo') || undefined}
       />
     )
     case 'inbox': return <Inbox />
@@ -49,12 +50,12 @@ function Screen() {
     case 'trades': return <Trades />
     case 'wishlists': return <WishlistsScreen />
     case 'settings': return <Settings />
-    case 'p': return <PostDetail key={route.raw} postId={second} fromPublished={route.query.get('from') === 'published'} />
-    case 'published': return <PublishSuccess key={second} postId={second} />
+    case 'p': return <PostDetail key={route.raw} postId={second} returnTo={route.query.get('returnTo') || undefined} />
+    case 'published': return <PublishSuccess key={route.raw} postId={second} returnTo={route.query.get('returnTo') || undefined} />
     case 'u': return <PublicProfile key={second} userId={second} />
     case 'c':
       switch (third) {
-        case 'pick': return <OfferPicker key={route.raw} convId={second} userId={fourth} />
+        case 'pick': return <OfferPicker key={route.raw} convId={second} userId={fourth} preselectId={route.query.get('select') || undefined} />
         case 'offer': return <CreateOffer key={second} convId={second} />
         case 'sent': return <OfferSent convId={second} />
         case 'accepted': return <TradeAccepted convId={second} />

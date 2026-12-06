@@ -1,6 +1,6 @@
 import React from 'react'
 import { Icon } from './icons'
-import { navigate } from './router'
+import { navigate, withReturnTo } from './router'
 import { isSaved, useActions, useMyData, useStore } from './store'
 import type { Post } from './types'
 import { Heart, Thumb, deadlineLabel, relTime } from './ui'
@@ -36,12 +36,13 @@ export function TradeChips({ post, max = 3 }: { post: Post; max?: number }) {
 }
 
 /** Grid card used in the Listings browse views. */
-export function ListingCard({ post }: { post: Post }) {
+export function ListingCard({ post, returnTo = '/listings' }: { post: Post; returnTo?: string }) {
   const { state } = useStore()
   const owner = state.students.find(s => s.id === post.ownerId)
+  const target = withReturnTo(`/p/${post.id}`, returnTo)
   return (
-    <div className="gcard" onClick={() => navigate(`/p/${post.id}`)} role="button" tabIndex={0}
-      onKeyDown={e => { if (e.key === 'Enter') navigate(`/p/${post.id}`) }}>
+    <div className="gcard" onClick={() => navigate(target)} role="button" tabIndex={0}
+      onKeyDown={e => { if (e.key === 'Enter') navigate(target) }}>
       <div className="thumb">
         <Thumb post={post} />
         <SaveHeart post={post} />
@@ -64,13 +65,14 @@ export function ListingCard({ post }: { post: Post }) {
 }
 
 /** Wide row card used for service listings (image sample left, details right). */
-export function ServiceRowCard({ post }: { post: Post }) {
+export function ServiceRowCard({ post, returnTo = '/listings' }: { post: Post; returnTo?: string }) {
   const { state } = useStore()
   const owner = state.students.find(s => s.id === post.ownerId)
+  const target = withReturnTo(`/p/${post.id}`, returnTo)
   return (
     <div className="card rowcard srow" role="button" tabIndex={0}
-      onClick={() => navigate(`/p/${post.id}`)}
-      onKeyDown={e => { if (e.key === 'Enter') navigate(`/p/${post.id}`) }}>
+      onClick={() => navigate(target)}
+      onKeyDown={e => { if (e.key === 'Enter') navigate(target) }}>
       <Thumb post={post} size="sample" />
       <div className="grow">
         <div className="between" style={{ alignItems: 'flex-start' }}>
@@ -89,13 +91,14 @@ export function ServiceRowCard({ post }: { post: Post }) {
 }
 
 /** Wide card used in the Requests browse views. */
-export function RequestCard({ post, action }: { post: Post; action?: React.ReactNode }) {
+export function RequestCard({ post, action, returnTo = '/requests' }: { post: Post; action?: React.ReactNode; returnTo?: string }) {
   const { state } = useStore()
   const owner = state.students.find(s => s.id === post.ownerId)
+  const target = withReturnTo(`/p/${post.id}`, returnTo)
   return (
     <div className="card">
-      <div className="rowcard" onClick={() => navigate(`/p/${post.id}`)} role="button" tabIndex={0}
-        onKeyDown={e => { if (e.key === 'Enter') navigate(`/p/${post.id}`) }} style={{ cursor: 'pointer' }}>
+      <div className="rowcard" onClick={() => navigate(target)} role="button" tabIndex={0}
+        onKeyDown={e => { if (e.key === 'Enter') navigate(target) }} style={{ cursor: 'pointer' }}>
         <div style={{ position: 'relative' }}><Thumb post={post} size="sm" /></div>
         <div className="grow">
           <div className="between" style={{ alignItems: 'flex-start' }}>

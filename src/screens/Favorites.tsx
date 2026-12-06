@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../icons'
-import { back, navigate } from '../router'
+import { back, navigate, withReturnTo } from '../router'
 import { useActions, useMyData, useStore } from '../store'
 import type { Post } from '../types'
 import { Empty, Sheet, Thumb, deadlineLabel, useToast } from '../ui'
@@ -60,7 +60,7 @@ export function FavoritesView({ newGroupSignal = 0, inlineHeader = true }: { new
             {items.length === 0 && <div className="tiny muted" style={{ paddingBottom: 6 }}>Empty — move something here.</div>}
             {items.map(({ post }) => (
               <div key={post.id} className="card row">
-                <button className="row" style={{ flex: 1, textAlign: 'left', minWidth: 0 }} onClick={() => navigate(`/p/${post.id}`)}>
+                <button className="row" style={{ flex: 1, textAlign: 'left', minWidth: 0 }} onClick={() => navigate(withReturnTo(`/p/${post.id}`, '/favorites'))}>
                   <Thumb post={post} size="xs" />
                   <div style={{ minWidth: 0 }}>
                     <div className="strong" style={{ fontSize: 14.5 }}>{post.title}</div>

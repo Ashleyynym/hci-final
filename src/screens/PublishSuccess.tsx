@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../icons'
-import { navigate } from '../router'
+import { navigate, withReturnTo } from '../router'
 import { useStore } from '../store'
 import { Empty } from '../ui'
 
-export default function PublishSuccess({ postId }: { postId: string }) {
+export default function PublishSuccess({ postId, returnTo }: { postId: string; returnTo?: string }) {
   const { state } = useStore()
   const [seconds, setSeconds] = useState(3)
   const post = state.posts.find(p => p.id === postId)
-  const destination = post?.kind === 'request' ? '/requests' : '/listings'
+  const browseDestination = post?.kind === 'request' ? '/requests' : '/listings'
+  const offerDestination = returnTo && returnTo.includes('/pick/')
+    ? `${returnTo}${returnTo.includes('?') ? '&' : '?'}select=${encodeURIComponent(postId)}`
+    : returnTo
+  const destination = offerDestination || browseDestination
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -27,7 +31,7 @@ export default function PublishSuccess({ postId }: { postId: string }) {
   }
 
   const noun = post.kind === 'request' ? 'Request' : 'Listing'
-  const destinationLabel = post.kind === 'request' ? 'requests' : 'listings'
+  const destinationLabel = offerDestination ? 'your offer' : post.kind === 'request' ? 'requests' : 'listings'
 
   return (
     <div className="publish-success center-screen">
@@ -35,12 +39,25 @@ export default function PublishSuccess({ postId }: { postId: string }) {
       <h1>{noun} published</h1>
       <p className="muted">Your post is live and ready for campus swaps.</p>
       <div className="stack publish-actions">
-        <button className="btn primary block" onClick={() => navigate(`/p/${post.id}?from=published`, { replace: true })}>
-          View post
-        </button>
-        <button className="btn block" onClick={() => navigate(destination, { replace: true })}>
-          Back to {destinationLabel}
-        </button>
+        {offerDestination ? (
+          <>
+            <button className="btn primary block" onClick={() => navigate(destination, { replace: true })}>
+              Continue offer
+            </button>
+            <button className="btn block" onClick={() => navigate(withReturnTo(`/p/${post.id}`, destination), { replace: true })}>
+              View post
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="btn primary block" onClick={() => navigate(withReturnTo(`/p/${post.id}`, browseDestination), { replace: true })}>
+              View post
+            </button>
+            <button className="btn block" onClick={() => navigate(destination, { replace: true })}>
+              Back to {destinationLabel}
+            </button>
+          </>
+        )}
       </div>
       <div className="tiny muted publish-countdown" aria-live="polite">
         Returning to {destinationLabel} in {seconds}s

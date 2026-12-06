@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon, StarRow } from '../icons'
-import { back, navigate } from '../router'
+import { back, navigate, withReturnTo } from '../router'
 import { otherParty, rating, useActions, useStore } from '../store'
 import type { TradeItem } from '../types'
 import {
@@ -64,7 +64,7 @@ export default function ConversationScreen({ convId }: { convId: string }) {
         <h1 style={{ fontSize: 17 }}>{other.name}</h1>
         <button className="iconbtn" aria-label="Conversation options" onClick={() => setMenu(true)}><Icon name="more" /></button>
         {(summary || post) && (
-          <button className="trade-summary" onClick={() => post && navigate(`/p/${post.id}`)} aria-label="Open the post this conversation is about">
+          <button className="trade-summary" onClick={() => post && navigate(withReturnTo(`/p/${post.id}`, `/c/${convId}`))} aria-label="Open the post this conversation is about">
             {summary || post?.title}
           </button>
         )}
@@ -77,9 +77,9 @@ export default function ConversationScreen({ convId }: { convId: string }) {
           <details className="card accepted">
             <summary>Trade accepted</summary>
             <div className="row" style={{ alignItems: 'flex-start', gap: 14, marginTop: 12 }}>
-              <ProposalColumn label="You give" items={give} />
+              <ProposalColumn label="You give" items={give} returnTo={`/c/${convId}`} />
               <div className="vrule" />
-              <ProposalColumn label="You receive" items={get} />
+              <ProposalColumn label="You receive" items={get} returnTo={`/c/${convId}`} />
             </div>
           </details>
           <MeetupCard convId={convId} />
@@ -123,7 +123,7 @@ export default function ConversationScreen({ convId }: { convId: string }) {
 
       <Sheet open={menu} onClose={() => setMenu(false)} title="Conversation">
         <div className="sheet-list">
-          {post && <button className="item" onClick={() => { setMenu(false); navigate(`/p/${post.id}`) }}><Icon name="file" /> View the post</button>}
+          {post && <button className="item" onClick={() => { setMenu(false); navigate(withReturnTo(`/p/${post.id}`, `/c/${convId}`)) }}><Icon name="file" /> View the post</button>}
           <button className="item" onClick={() => { setMenu(false); navigate(`/u/${other.id}`) }}>
             <Icon name="user" /> View {other.name}&apos;s profile
           </button>
@@ -159,9 +159,9 @@ function ProposalCard({ convId }: { convId: string }) {
       </div>
 
       <div className="row" style={{ alignItems: 'flex-start', gap: 14 }}>
-        <ProposalColumn label="You give" items={p.offers[me] || []} />
+        <ProposalColumn label="You give" items={p.offers[me] || []} returnTo={`/c/${convId}`} />
         <div className="vrule" />
-        <ProposalColumn label="You receive" items={p.offers[otherId] || []} />
+        <ProposalColumn label="You receive" items={p.offers[otherId] || []} returnTo={`/c/${convId}`} />
       </div>
 
       <div className="btnrow" style={{ marginTop: 12 }}>
@@ -185,7 +185,7 @@ function ProposalCard({ convId }: { convId: string }) {
   )
 }
 
-export function ProposalColumn({ label, items }: { label: string; items: TradeItem[] }) {
+export function ProposalColumn({ label, items, returnTo = '/inbox' }: { label: string; items: TradeItem[]; returnTo?: string }) {
   const { state } = useStore()
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
@@ -195,7 +195,7 @@ export function ProposalColumn({ label, items }: { label: string; items: TradeIt
         const post = state.posts.find(x => x.id === i.postId)
         return (
           <button key={i.id} style={{ marginBottom: 8, display: 'block', textAlign: 'left' }} disabled={!post}
-            onClick={() => post && navigate(`/p/${post.id}`)} aria-label={`View ${i.label}`}>
+            onClick={() => post && navigate(withReturnTo(`/p/${post.id}`, returnTo))} aria-label={`View ${i.label}`}>
             {post ? <Thumb post={post} size="sm" /> : <div className="thumb-img sm" aria-hidden><Icon name="gift" /></div>}
             <div className="tiny strong" style={{ marginTop: 3, color: 'var(--ink)' }}>{i.label}</div>
           </button>

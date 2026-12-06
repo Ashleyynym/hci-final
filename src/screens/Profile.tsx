@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Icon, StarRow } from '../icons'
 import { ListingCard, RequestCard } from '../components'
-import { back, navigate } from '../router'
+import { back, navigate, withReturnTo } from '../router'
 import { otherParty, rating, useActions, useMyData, useStore } from '../store'
 import type { ItemType } from '../types'
 import {
@@ -90,8 +90,8 @@ function MyListings() {
       {live === 'live' ? (
         <div className="grid2">
           {list.map(p => (
-            <div key={p.id} className="gcard" role="button" tabIndex={0} onClick={() => navigate(`/p/${p.id}`)}
-              onKeyDown={e => { if (e.key === 'Enter') navigate(`/p/${p.id}`) }}>
+            <div key={p.id} className="gcard" role="button" tabIndex={0} onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}
+              onKeyDown={e => { if (e.key === 'Enter') navigate(withReturnTo(`/p/${p.id}`, '/profile')) }}>
               <div className="thumb">
                 <Thumb post={p} />
                 <button className="heart" aria-label={`Edit ${p.title}`}
@@ -115,9 +115,9 @@ function MyListings() {
             const t = p.status === 'traded' ? tradeFor(p.id) : undefined
             return (
               <div key={p.id} className="card rowcard">
-                <button onClick={() => navigate(`/p/${p.id}`)}><Thumb post={p} size="sample" /></button>
+                <button onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}><Thumb post={p} size="sample" /></button>
                 <div className="grow">
-                  <button className="strong" style={{ textAlign: 'left' }} onClick={() => navigate(`/p/${p.id}`)}>{p.title}</button>
+                  <button className="strong" style={{ textAlign: 'left' }} onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}>{p.title}</button>
                   <div className="tiny muted clamp2" style={{ margin: '3px 0 8px' }}>{p.description}</div>
                   <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
                     <span className="chip">{p.status === 'traded' ? 'Traded' : 'Ended'}</span>
@@ -164,10 +164,10 @@ function MyRequests() {
 
       {list.map(p => (
         <div key={p.id} className="card rowcard">
-          <button onClick={() => navigate(`/p/${p.id}`)}><Thumb post={p} size="sample" /></button>
+          <button onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}><Thumb post={p} size="sample" /></button>
           <div className="grow">
             <div className="between" style={{ alignItems: 'flex-start' }}>
-              <button className="strong" style={{ textAlign: 'left' }} onClick={() => navigate(`/p/${p.id}`)}>{p.title}</button>
+              <button className="strong" style={{ textAlign: 'left' }} onClick={() => navigate(withReturnTo(`/p/${p.id}`, '/profile'))}>{p.title}</button>
               <button className="iconbtn" aria-label={`Edit ${p.title}`} onClick={() => navigate(`/compose?edit=${p.id}`)}><Icon name="pencil" /></button>
             </div>
             <div className="chips" style={{ margin: '2px 0 8px' }}>
@@ -383,13 +383,13 @@ export function PublicProfile({ userId }: { userId: string }) {
       {tab === 'listings' && (
         live.length === 0
           ? <Empty icon="box" title="No live listings" />
-          : <div className="grid2">{live.map(p => <ListingCard key={p.id} post={p} />)}</div>
+          : <div className="grid2">{live.map(p => <ListingCard key={p.id} post={p} returnTo={`/u/${userId}`} />)}</div>
       )}
       {tab === 'requests' && (
         reqs.length === 0
           ? <Empty icon="file" title="No open requests" />
           : reqs.map(p => (
-            <RequestCard key={p.id} post={p} action={
+            <RequestCard key={p.id} post={p} returnTo={`/u/${userId}`} action={
               <button className="btn sm primary" onClick={() => {
                 const id = actions.openConversation(p.id, userId)
                 navigate(`/c/${id}`)

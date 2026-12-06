@@ -82,14 +82,21 @@ export function CreateOffer({ convId }: { convId: string }) {
       <Block title="Them" items={theirItems} userId={otherId} emptyNote={`Nothing yet. Tap Edit to pick what you would like from ${other.name.split(' ')[0]}.`} />
 
       {!settled && (
-        <button
-          className="btn primary block"
-          style={{ marginTop: 20 }}
-          disabled={myItems.length === 0 && theirItems.length === 0}
-          onClick={() => { actions.sendProposal(convId); navigate(`/c/${convId}/sent`, { replace: true }) }}
-        >
-          {isCounter ? 'Send counter offer' : 'Send trade offer'}
-        </button>
+        <>
+          <button
+            className="btn primary block"
+            style={{ marginTop: 20 }}
+            disabled={myItems.length === 0 || theirItems.length === 0}
+            onClick={() => { actions.sendProposal(convId); navigate(`/c/${convId}/sent`, { replace: true }) }}
+          >
+            {isCounter ? 'Send counter offer' : 'Send trade offer'}
+          </button>
+          {(myItems.length === 0 || theirItems.length === 0) && (
+            <div className="tiny muted" style={{ textAlign: 'center', marginTop: 8 }}>
+              Choose at least one item for both sides of the swap.
+            </div>
+          )}
+        </>
       )}
     </>
   )
@@ -98,15 +105,21 @@ export function CreateOffer({ convId }: { convId: string }) {
 /* ----------------------- confirmations ----------------------- */
 
 export function OfferSent({ convId }: { convId: string }) {
+  const { state, conv } = useConv(convId)
+  if (!conv) return <Missing />
+  const post = state.posts.find(p => p.id === conv.postId)
+  const destination = post?.kind === 'request' ? '/requests' : '/listings'
+  const destinationLabel = post?.kind === 'request' ? 'requests' : 'listings'
+
   return (
-    <div className="center-screen">
+    <div className="center-screen flow-success">
       <div className="check-hero" aria-hidden><Icon name="check" /></div>
       <h1>Trade offer sent</h1>
       <p className="muted">You will see their answer in your inbox.</p>
       <div style={{ height: 14 }} />
       <button className="btn primary block" onClick={() => navigate(`/c/${convId}`)}>View in inbox</button>
       <div style={{ height: 14 }} />
-      <button className="linkbtn" onClick={() => navigate('/listings')}>Back to browsing listings</button>
+      <button className="linkbtn" onClick={() => navigate(destination)}>Back to browsing {destinationLabel}</button>
     </div>
   )
 }
@@ -128,9 +141,7 @@ export function TradeAccepted({ convId }: { convId: string }) {
   }
 
   return (
-    <>
-      <div className="topbar"><button className="iconbtn" onClick={() => navigate(`/c/${convId}`)} aria-label="Back"><Icon name="back" /></button></div>
-      <div className="center-screen">
+      <div className="center-screen flow-success">
         <div className="check-hero" style={{ marginTop: 8 }} aria-hidden><Icon name="check" /></div>
         <h1>Trade accepted</h1>
         <div className="row" style={{ justifyContent: 'center', gap: 18, margin: '26px 0' }}>
@@ -142,7 +153,6 @@ export function TradeAccepted({ convId }: { convId: string }) {
         <div style={{ height: 14 }} />
         <button className="linkbtn" onClick={() => navigate('/inbox')}>Back to inbox</button>
       </div>
-    </>
   )
 }
 
@@ -222,16 +232,13 @@ export function ArrangeMeetup({ convId }: { convId: string }) {
 export function MeetupSent({ convId }: { convId: string }) {
   const { other } = useConv(convId)
   return (
-    <>
-      <div className="topbar"><button className="iconbtn" onClick={() => navigate(`/c/${convId}`)} aria-label="Back"><Icon name="back" /></button></div>
-      <div className="center-screen">
+      <div className="center-screen flow-success">
         <div className="check-hero" style={{ marginTop: 8 }} aria-hidden><Icon name="check" /></div>
         <h1>Meetup suggestion sent</h1>
         <p className="muted">Awaiting {other ? `${other.name.split(' ')[0]}'s` : "the other student's"} confirmation</p>
         <div style={{ height: 14 }} />
         <button className="linkbtn" onClick={() => navigate('/inbox')}>Back to inbox</button>
       </div>
-    </>
   )
 }
 
@@ -258,9 +265,7 @@ export function MeetupConfirmed({ convId }: { convId: string }) {
   const rated = conv.trade.ratings.some(r => r.by === me)
 
   return (
-    <>
-      <div className="topbar"><button className="iconbtn" onClick={() => navigate(`/c/${convId}`)} aria-label="Back to conversation"><Icon name="back" /></button></div>
-      <div className="center-screen">
+      <div className="center-screen flow-success">
         <div className="check-hero" style={{ marginTop: 8 }} aria-hidden><Icon name="check" /></div>
         <h1>Meetup confirmed</h1>
         {m && (
@@ -279,7 +284,6 @@ export function MeetupConfirmed({ convId }: { convId: string }) {
         </button>
         <div className="tiny muted" style={{ marginTop: 8 }}>Do this after you have met up and swapped.</div>
       </div>
-    </>
   )
 }
 
@@ -361,7 +365,7 @@ export function AllSet({ convId }: { convId: string }) {
   const { conv, other } = useConv(convId)
   const waiting = conv && conv.trade.status !== 'completed'
   return (
-    <div className="center-screen">
+    <div className="center-screen flow-success">
       <div className="check-hero" aria-hidden><Icon name="check" /></div>
       <h1>All set</h1>
       <p className="muted">Thanks for completing the exchange and rating {other?.name.split(' ')[0] || 'them'}.</p>

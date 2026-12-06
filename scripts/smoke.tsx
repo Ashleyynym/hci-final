@@ -19,6 +19,7 @@ const ROUTES = [
   '/c/c-leo/offer', '/c/c-max/offer', '/c/c-max/pick/amber', '/c/c-max/pick/max',
   '/c/c-max/sent', '/c/c-nina/accepted', '/c/c-nina/meetup', '/c/c-nina/meetup-sent',
   '/c/c-priya/confirmed', '/c/c-priya/receipt', '/c/c-priya/rate', '/c/c-priya/done',
+  '/published/p-lamp', '/c/c-max/pick/amber?select=p-lamp', '/p/p-lamp?returnTo=%2Ffavorites',
 ]
 
 let failures = 0

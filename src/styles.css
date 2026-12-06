@@ -306,6 +306,15 @@ textarea { min-height: 84px; resize: vertical; }
 }
 .center-screen { text-align: center; padding: 0 12px; }
 .center-screen h1 { font-size: 26px; margin: 0 0 8px; }
+.flow-success {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+}
+.flow-success .check-hero { margin: 0 auto 22px !important; }
 .publish-success {
   min-height: 100%;
   display: flex;

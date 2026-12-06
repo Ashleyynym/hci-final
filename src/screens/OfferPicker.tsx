@@ -9,7 +9,7 @@ import { Empty, Segment, Thumb, useToast } from '../ui'
  * Full-screen picker for one side of a trade: "select what you can offer" for
  * your own listings, "select what you would like" for theirs.
  */
-export default function OfferPicker({ convId, userId }: { convId: string; userId: string }) {
+export default function OfferPicker({ convId, userId, preselectId }: { convId: string; userId: string; preselectId?: string }) {
   const { state } = useStore()
   const actions = useActions()
   const toast = useToast()
@@ -19,7 +19,12 @@ export default function OfferPicker({ convId, userId }: { convId: string; userId
   const owner = state.students.find(s => s.id === userId)
 
   const current = conv?.trade.offers[userId] || []
-  const [selected, setSelected] = useState<string[]>(current.map(i => i.postId).filter(Boolean) as string[])
+  const preselected = preselectId && state.posts.some(p => p.id === preselectId && p.ownerId === userId && p.status === 'live')
+    ? [preselectId]
+    : []
+  const [selected, setSelected] = useState<string[]>([
+    ...new Set([...(current.map(i => i.postId).filter(Boolean) as string[]), ...preselected]),
+  ])
   const [custom, setCustom] = useState('')
   const [extras, setExtras] = useState<TradeItem[]>(current.filter(i => !i.postId))
   const [type, setType] = useState<ItemType>('good')
@@ -85,7 +90,10 @@ export default function OfferPicker({ convId, userId }: { convId: string; userId
           )
         })}
         {mine && (
-          <button className="pickcard add" onClick={() => navigate('/compose?kind=listing')}>
+          <button
+            className="pickcard add"
+            onClick={() => navigate(`/compose?kind=listing&returnTo=${encodeURIComponent(`/c/${convId}/pick/${userId}`)}`)}
+          >
             <span style={{ fontSize: 26 }} aria-hidden><Icon name="plus" /></span>
             <span className="tiny strong">Add listing</span>
           </button>
