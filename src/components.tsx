@@ -54,7 +54,7 @@ export function ListingCard({ post, returnTo = '/listings' }: { post: Post; retu
   const owner = state.students.find(s => s.id === post.ownerId)
   const target = withReturnTo(`/p/${post.id}`, returnTo)
   return (
-    <div className="gcard" onClick={() => navigate(target)} role="button" tabIndex={0}
+    <div className="gcard listing-card" onClick={() => navigate(target)} role="button" tabIndex={0}
       onKeyDown={e => { if (e.key === 'Enter') navigate(target) }}>
       <div className="thumb">
         <Thumb post={post} />
@@ -86,7 +86,7 @@ export function ServiceRowCard({ post, returnTo = '/listings', editable = false,
   const owner = state.students.find(s => s.id === post.ownerId)
   const target = withReturnTo(`/p/${post.id}`, returnTo)
   return (
-    <div className="card rowcard srow" role="button" tabIndex={0}
+    <div className="card rowcard srow listing-card" role="button" tabIndex={0}
       onClick={() => navigate(target)}
       onKeyDown={e => { if (e.key === 'Enter') navigate(target) }}>
       <Thumb post={post} size="sample" />
