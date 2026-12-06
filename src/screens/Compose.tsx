@@ -136,8 +136,7 @@ export default function Compose({ editId, initialKind, initialType, showBack = f
       navigate(`/p/${editing.id}`)
     } else {
       const id = actions.createPost(payload as any)
-      toast(kind === 'request' ? 'Request published' : 'Listing published')
-      navigate(`/p/${id}`)
+      navigate(`/published/${id}`, { replace: true })
     }
   }
 

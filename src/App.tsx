@@ -11,6 +11,7 @@ import Listings from './screens/Listings'
 import OfferPicker from './screens/OfferPicker'
 import PostDetail from './screens/PostDetail'
 import Profile, { PublicProfile } from './screens/Profile'
+import PublishSuccess from './screens/PublishSuccess'
 import Requests from './screens/Requests'
 import Settings from './screens/Settings'
 import Trades, { WishlistsScreen } from './screens/Trades'
@@ -48,7 +49,8 @@ function Screen() {
     case 'trades': return <Trades />
     case 'wishlists': return <WishlistsScreen />
     case 'settings': return <Settings />
-    case 'p': return <PostDetail key={second} postId={second} />
+    case 'p': return <PostDetail key={route.raw} postId={second} fromPublished={route.query.get('from') === 'published'} />
+    case 'published': return <PublishSuccess key={second} postId={second} />
     case 'u': return <PublicProfile key={second} userId={second} />
     case 'c':
       switch (third) {
@@ -83,7 +85,7 @@ export default function App() {
     document.querySelector('.screen')?.scrollTo({ top: 0 })
   }, [route.raw])
 
-  const hideTabs = head === 'c' && !['offer', 'confirmed', 'done'].includes(route.parts[2])
+  const hideTabs = head === 'published' || (head === 'c' && !['offer', 'confirmed', 'done'].includes(route.parts[2]))
 
   const activeTab =
     head === 'favorites' ? 'listings'

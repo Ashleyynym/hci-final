@@ -17,7 +17,7 @@ const ACCEPT_LABEL: Record<string, string> = {
  *  - good listing:    details, actions stacked, seller, then their requests
  *  - request:         details and deadline, actions stacked, requester, then their listings
  */
-export default function PostDetail({ postId }: { postId: string }) {
+export default function PostDetail({ postId, fromPublished = false }: { postId: string; fromPublished?: boolean }) {
   const { state } = useStore()
   const actions = useActions()
   const toast = useToast()
@@ -166,7 +166,13 @@ export default function PostDetail({ postId }: { postId: string }) {
 
   const topbar = (title: string) => (
     <div className="topbar">
-      <button className="iconbtn" onClick={back} aria-label="Back"><Icon name="back" /></button>
+      <button
+        className="iconbtn"
+        onClick={fromPublished ? () => navigate(isRequest ? '/requests' : '/listings', { replace: true }) : back}
+        aria-label={fromPublished ? `Back to ${isRequest ? 'requests' : 'listings'}` : 'Back'}
+      >
+        <Icon name="back" />
+      </button>
       <h1 style={{ fontSize: 18 }}>{title}</h1>
       <SaveHeart post={post} inline />
     </div>

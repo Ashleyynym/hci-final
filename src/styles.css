@@ -306,6 +306,19 @@ textarea { min-height: 84px; resize: vertical; }
 }
 .center-screen { text-align: center; padding: 0 12px; }
 .center-screen h1 { font-size: 26px; margin: 0 0 8px; }
+.publish-success {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+}
+.publish-success .check-hero { margin: 0 auto 22px; }
+.publish-success p { max-width: 280px; margin: 0 auto 24px; }
+.publish-actions { width: min(100%, 290px); gap: 9px; }
+.publish-countdown { margin-top: 14px; }
 details.accepted > summary {
   list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between;
   font-weight: 800;
