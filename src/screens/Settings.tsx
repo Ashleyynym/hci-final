@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { back } from '../router'
+import { Icon } from '../icons'
+import { back, navigate } from '../router'
 import { rating, useActions, useStore } from '../store'
 import { Avatar, useToast } from '../ui'
 
-const AVATARS = ['💅', '🛠️', '📘', '📷', '🧃', '🎨', '🧢', '🌻', '🐢', '🎧', '🍜', '🏀']
+const COLORS = ['#f5c9d6', '#cfe0f7', '#d8ecd6', '#f7e2c0', '#e3d7f5', '#f9d9d0', '#cdeae6', '#e9e2c8']
 
 export default function Settings() {
   const { state, me, reset } = useStore()
@@ -14,30 +15,37 @@ export default function Settings() {
   const [homeArea, setHomeArea] = useState(me.homeArea)
   const [bio, setBio] = useState(me.bio)
   const [instagram, setInstagram] = useState(me.instagram || '')
-  const [avatar, setAvatar] = useState(me.avatar)
+  const [color, setColor] = useState(me.color)
 
   const save = () => {
-    actions.saveProfile({ name, campus, homeArea, bio, instagram: instagram.trim() || undefined, avatar })
+    actions.saveProfile({ name, campus, homeArea, bio, instagram: instagram.trim() || undefined, color })
     toast('Profile saved')
   }
 
   return (
     <>
       <div className="topbar">
-        <button className="iconbtn" onClick={back} aria-label="Back">‹</button>
+        <button className="iconbtn" onClick={back} aria-label="Back"><Icon name="back" /></button>
         <h1>Settings</h1>
       </div>
 
-      <div className="section-title" style={{ marginTop: 4 }}>Edit profile</div>
+      <div className="sheet-list card" style={{ padding: '2px 12px' }}>
+        <button className="item" onClick={() => navigate('/trades')}><Icon name="swap" /> Trade history<span style={{ flex: 1 }} /><Icon name="chevronRight" /></button>
+        <button className="item" onClick={() => navigate('/wishlists')}><Icon name="star" /> Wishlists<span style={{ flex: 1 }} /><Icon name="chevronRight" /></button>
+        <button className="item" onClick={() => navigate('/favorites')}><Icon name="heart" /> Favorites<span style={{ flex: 1 }} /><Icon name="chevronRight" /></button>
+      </div>
+
+      <div className="section-title">Edit profile</div>
       <div className="field">
-        <div className="fieldlabel">Avatar</div>
-        <div className="chips">
-          {AVATARS.map(a => (
-            <button key={a} className={`chip lg selectable ${avatar === a ? 'selected' : ''}`} onClick={() => setAvatar(a)}>
-              <span style={{ fontSize: 17 }}>{a}</span>
-            </button>
+        <div className="fieldlabel">Avatar colour</div>
+        <div className="row" style={{ flexWrap: 'wrap' }}>
+          <Avatar student={{ ...me, name, color }} />
+          {COLORS.map(c => (
+            <button key={c} aria-label={`Use colour ${c}`} aria-pressed={color === c} onClick={() => setColor(c)}
+              style={{ width: 30, height: 30, borderRadius: '50%', background: c, border: color === c ? '2.5px solid var(--accent)' : '1px solid rgba(0,0,0,.12)' }} />
           ))}
         </div>
+        <div className="hint">Your avatar shows your initials.</div>
       </div>
       <div className="field"><label htmlFor="s-name">Name</label><input id="s-name" type="text" value={name} onChange={e => setName(e.target.value)} /></div>
       <div className="field"><label htmlFor="s-campus">Campus</label><input id="s-campus" type="text" value={campus} onChange={e => setCampus(e.target.value)} /></div>
@@ -63,7 +71,7 @@ export default function Settings() {
           <Avatar student={s} />
           <div style={{ flex: 1 }}>
             <div className="strong">{s.name}</div>
-            <div className="tiny muted">{s.campus} · ★ {rating(s).toFixed(1)} · {s.successfulTrades} trades</div>
+            <div className="tiny muted">{s.campus} · <Icon name="star" fill /> {rating(s).toFixed(1)} · {s.successfulTrades} trades</div>
           </div>
           {s.id === me.id && <span className="chip accent">Signed in</span>}
         </button>

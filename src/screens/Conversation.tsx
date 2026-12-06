@@ -1,31 +1,39 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Icon, StarRow } from '../icons'
 import { back, navigate } from '../router'
-import { otherParty, rating, uid, useActions, useStore } from '../store'
-import type { Post, TradeItem } from '../types'
+import { otherParty, rating, useActions, useStore } from '../store'
+import type { TradeItem } from '../types'
 import {
-  Avatar, Empty, Segment, Sheet, StarPicker, Thumb, fmtDateLong, fmtTime, relTime, useToast,
+  Avatar, Empty, Sheet, StarPicker, Thumb, fmtDateLong, fmtTime, relTime, useToast,
 } from '../ui'
 
-type Tab = 'trade' | 'chat'
-
-export default function ConversationScreen({ convId, initialTab }: { convId: string; initialTab?: Tab }) {
+/** One thread per conversation: the trade's current state is pinned at the
+ *  top (proposal, accepted trade and meetup, or the completed card), the
+ *  messages follow, and the composer sits at the bottom. */
+export default function ConversationScreen({ convId }: { convId: string }) {
   const { state } = useStore()
   const actions = useActions()
   const toast = useToast()
   const me = state.currentUserId
   const conv = state.conversations.find(c => c.id === convId)
-  const [tab, setTab] = useState<Tab>(initialTab || 'chat')
   const [menu, setMenu] = useState(false)
+  const [draft, setDraft] = useState('')
   const bottom = useRef<HTMLDivElement>(null)
+  const count = conv?.messages.length
 
-  useEffect(() => { if (conv) actions.markRead(conv.id) }, [convId, conv?.messages.length])
-  useEffect(() => { if (tab === 'chat') bottom.current?.scrollIntoView({ block: 'end' }) }, [tab, conv?.messages.length])
+  useEffect(() => { if (conv) actions.markRead(conv.id) }, [convId, count])
+  const first = useRef(true)
+  useEffect(() => {
+    // keep the pinned trade card in view on open; follow new messages after that
+    if (first.current) { first.current = false; return }
+    bottom.current?.scrollIntoView({ block: 'end' })
+  }, [count])
 
-  if (!conv) {
+  if (!conv || !conv.participants.includes(me)) {
     return (
       <>
-        <div className="topbar"><button className="iconbtn" onClick={back} aria-label="Back">‹</button><h1>Conversation</h1></div>
-        <Empty icon="🫥" title="Conversation not found" />
+        <div className="topbar"><button className="iconbtn" onClick={() => navigate('/inbox')} aria-label="Back"><Icon name="back" /></button><h1>Conversation</h1></div>
+        <Empty icon="alert" title="Conversation not found" note="It may belong to a different account." />
       </>
     )
   }
@@ -33,61 +41,13 @@ export default function ConversationScreen({ convId, initialTab }: { convId: str
   const otherId = otherParty(conv, me)
   const other = state.students.find(s => s.id === otherId)!
   const post = state.posts.find(p => p.id === conv.postId)
-
-  return (
-    <>
-      <div className="topbar bordered">
-        <button className="iconbtn" onClick={back} aria-label="Back">‹</button>
-        <Avatar student={other} size="sm" />
-        <h1 style={{ fontSize: 17 }}>{other.name}</h1>
-        <button className="iconbtn" aria-label="Conversation options" onClick={() => setMenu(true)}>⋯</button>
-      </div>
-
-      {post && (
-        <button className="card row" style={{ width: '100%', textAlign: 'left' }} onClick={() => navigate(`/p/${post.id}`)}>
-          <Thumb post={post} size="xs" />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="tiny label">About this {post.kind}</div>
-            <div className="strong tiny">{post.title}</div>
-          </div>
-          <span className="muted" aria-hidden>›</span>
-        </button>
-      )}
-
-      <Segment value={tab} onChange={(v: Tab) => setTab(v)}
-        options={[{ value: 'trade', label: 'Trade' }, { value: 'chat', label: 'Chat' }]} />
-
-      <div style={{ height: 12 }} />
-
-      {tab === 'chat'
-        ? <ChatView convId={conv.id} />
-        : <TradeView convId={conv.id} />}
-
-      <div ref={bottom} />
-
-      <Sheet open={menu} onClose={() => setMenu(false)} title="Conversation">
-        <div className="sheet-list">
-          {post && <button className="item" onClick={() => { setMenu(false); navigate(`/p/${post.id}`) }}>📄 View the post</button>}
-          <button className="item" onClick={() => { setMenu(false); navigate(`/u/${other.id}`) }}>
-            👤 View {other.name}&apos;s profile
-          </button>
-          <button className="item" onClick={() => { actions.switchUser(other.id); setMenu(false); toast(`Now viewing as ${other.name}`) }}>
-            🔄 Switch to {other.name} (test the other side)
-          </button>
-        </div>
-      </Sheet>
-    </>
-  )
-}
-
-/* ------------------------------- chat ------------------------------- */
-
-function ChatView({ convId }: { convId: string }) {
-  const { state } = useStore()
-  const actions = useActions()
-  const conv = state.conversations.find(c => c.id === convId)!
-  const me = state.currentUserId
-  const [draft, setDraft] = useState('')
+  const trade = conv.trade
+  const offers = trade.proposal?.offers || trade.offers
+  const give = offers[me] || []
+  const get = offers[otherId] || []
+  const summary = give.length || get.length
+    ? <>{give.map(i => i.label).join(' + ') || '—'} <Icon name="swap" /> {get.map(i => i.label).join(' + ') || '—'}</>
+    : null
 
   const send = () => {
     const t = draft.trim()
@@ -97,10 +57,43 @@ function ChatView({ convId }: { convId: string }) {
   }
 
   return (
-    <>
+    <div className="thread">
+      <div className="topbar bordered" style={{ flexWrap: 'wrap' }}>
+        <button className="iconbtn" onClick={() => navigate('/inbox')} aria-label="Back to inbox"><Icon name="back" /></button>
+        <Avatar student={other} size="sm" />
+        <h1 style={{ fontSize: 17 }}>{other.name}</h1>
+        <button className="iconbtn" aria-label="Conversation options" onClick={() => setMenu(true)}><Icon name="more" /></button>
+        {(summary || post) && (
+          <button className="trade-summary" onClick={() => post && navigate(`/p/${post.id}`)} aria-label="Open the post this conversation is about">
+            {summary || post?.title}
+          </button>
+        )}
+      </div>
+
+      {trade.status === 'completed' && <CompletedCard convId={convId} />}
+      {trade.status !== 'completed' && trade.proposal?.status === 'pending' && <ProposalCard convId={convId} />}
+      {trade.status !== 'completed' && trade.proposal?.status === 'accepted' && (
+        <>
+          <details className="card accepted">
+            <summary>Trade accepted</summary>
+            <div className="row" style={{ alignItems: 'flex-start', gap: 14, marginTop: 12 }}>
+              <ProposalColumn label="You give" items={give} />
+              <div className="vrule" />
+              <ProposalColumn label="You receive" items={get} />
+            </div>
+          </details>
+          <MeetupCard convId={convId} />
+        </>
+      )}
+      {!trade.proposal && trade.status !== 'completed' && (
+        <button className="btn dashed block" style={{ marginBottom: 12 }} onClick={() => navigate(`/c/${convId}/offer`)}>
+          <Icon name="swap" /> Make trade offer
+        </button>
+      )}
+
       <div className="stack" style={{ gap: 8 }}>
         {conv.messages.length === 0 && (
-          <Empty icon="👋" title="Say hello" note="Ask if it is still available, or suggest a swap." />
+          <Empty icon="message" title="Say hello" note="Ask if it is still available, or suggest a swap." />
         )}
         {conv.messages.map(m => (
           m.senderId === 'system'
@@ -114,29 +107,40 @@ function ChatView({ convId }: { convId: string }) {
         ))}
       </div>
 
-      <div className="chips" style={{ margin: '12px 0' }}>
-        {['Is this still available?', 'Want to meet at the library?', 'Does tomorrow afternoon work?'].map(s => (
-          <button key={s} className="chip selectable" onClick={() => setDraft(s)}>{s}</button>
-        ))}
-      </div>
+      <div style={{ flex: 1, minHeight: 12 }} />
+      <div ref={bottom} />
 
       <div className="composer">
         <textarea
           value={draft}
           onChange={e => setDraft(e.target.value)}
-          placeholder="Message"
+          placeholder={`Message ${other.name.split(' ')[0]}…`}
           aria-label="Message"
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
         />
-        <button className="btn primary sm" style={{ height: 40, padding: '0 18px' }} onClick={send} disabled={!draft.trim()}>Send</button>
+        <button className="btn primary sm" style={{ height: 40, padding: '0 16px' }} onClick={send} disabled={!draft.trim()} aria-label="Send message"><Icon name="send" /></button>
       </div>
-    </>
+
+      <Sheet open={menu} onClose={() => setMenu(false)} title="Conversation">
+        <div className="sheet-list">
+          {post && <button className="item" onClick={() => { setMenu(false); navigate(`/p/${post.id}`) }}><Icon name="file" /> View the post</button>}
+          <button className="item" onClick={() => { setMenu(false); navigate(`/u/${other.id}`) }}>
+            <Icon name="user" /> View {other.name}&apos;s profile
+          </button>
+          <button className="item" onClick={() => { actions.switchUser(other.id); setMenu(false); toast(`Now viewing as ${other.name}`) }}>
+            <Icon name="refresh" /> Switch to {other.name} (test the other side)
+          </button>
+        </div>
+      </Sheet>
+    </div>
   )
 }
 
-/* ------------------------------- trade ------------------------------ */
+/* --------------------------- trade proposal -------------------------- */
 
-function TradeView({ convId }: { convId: string }) {
+/** Sender sees "Offer sent" with edit and cancel; the receiver answers with
+ *  accept, counter or decline. */
+function ProposalCard({ convId }: { convId: string }) {
   const { state } = useStore()
   const actions = useActions()
   const toast = useToast()
@@ -144,163 +148,66 @@ function TradeView({ convId }: { convId: string }) {
   const me = state.currentUserId
   const otherId = otherParty(conv, me)
   const other = state.students.find(s => s.id === otherId)!
-  const trade = conv.trade
-  const myItems = trade.offers[me] || []
-  const theirItems = trade.offers[otherId] || []
-  const [picking, setPicking] = useState<null | string>(null)
-
-  const proposal = trade.proposal
-  const pendingFromMe = proposal?.status === 'pending' && proposal.by === me
-  const pendingForMe = proposal?.status === 'pending' && proposal.by !== me
-  const agreed = proposal?.status === 'accepted'
-  const locked = trade.status === 'completed'
-
-  const setItems = (userId: string, items: TradeItem[]) => {
-    actions.setTradeItems(convId, userId, items)
-  }
-
-  const canSend = (myItems.length > 0 || theirItems.length > 0) && !locked
+  const p = conv.trade.proposal!
+  const fromMe = p.by === me
 
   return (
-    <>
-      {trade.status === 'completed' && <CompletedCard convId={convId} />}
-
-      {pendingForMe && (
-        <div className="banner">
-          <div className="strong">{other.name} sent a trade offer</div>
-          <div className="tiny" style={{ marginTop: 2 }}>Accept it, decline it, or change the items and counter.</div>
-        </div>
-      )}
-      {pendingFromMe && (
-        <div className="banner">Trade offer sent. Waiting for {other.name} to respond.</div>
-      )}
-      {agreed && trade.status === 'negotiating' && (
-        <div className="banner">Both of you agreed on the trade. Set the meetup details to confirm it.</div>
-      )}
-      {trade.status === 'confirmed' && (
-        <div className="banner">This trade is confirmed and shows under Confirmed upcoming.</div>
-      )}
-
-      <OfferBlock
-        title="You offer"
-        items={myItems}
-        ownerName="you"
-        editable={!locked}
-        onEdit={() => setPicking(me)}
-        onRemove={id => setItems(me, myItems.filter(i => i.id !== id))}
-      />
-      <OfferBlock
-        title={`${other.name} offers`}
-        items={theirItems}
-        ownerName={other.name}
-        editable={!locked}
-        onEdit={() => setPicking(otherId)}
-        onRemove={id => setItems(otherId, theirItems.filter(i => i.id !== id))}
-      />
-
-      {!locked && (
-        <>
-          {pendingForMe ? (
-            <div className="btnrow" style={{ marginTop: 14 }}>
-              <button className="btn primary" onClick={() => { actions.respondProposal(convId, true); toast('Trade accepted — now set a meetup') }}>Accept</button>
-              <button className="btn danger" onClick={() => { actions.respondProposal(convId, false); toast('Trade declined') }}>Decline</button>
-            </div>
-          ) : null}
-
-          {(!agreed) && (
-            <button
-              className="btn primary block"
-              style={{ marginTop: 10 }}
-              disabled={!canSend}
-              onClick={() => { actions.sendProposal(convId); toast(pendingForMe ? 'Counter offer sent' : 'Trade offer sent') }}
-            >
-              {pendingForMe ? 'Send counter offer' : pendingFromMe ? 'Resend updated offer' : 'Send trade offer'}
-            </button>
-          )}
-        </>
-      )}
-
-      {agreed && <MeetupBlock convId={convId} />}
-
-      <Sheet open={!!picking} onClose={() => setPicking(null)} title={picking === me ? 'What will you give?' : `What will ${other.name} give?`}>
-        <ItemPicker
-          forUser={picking || me}
-          onAdd={item => {
-            const list = trade.offers[picking || me] || []
-            setItems(picking || me, [...list, item])
-            setPicking(null)
-          }}
-        />
-      </Sheet>
-    </>
-  )
-}
-
-function OfferBlock({ title, items, editable, onEdit, onRemove, ownerName }: {
-  title: string
-  items: TradeItem[]
-  editable: boolean
-  onEdit: () => void
-  onRemove: (id: string) => void
-  ownerName: string
-}) {
-  return (
-    <div style={{ marginTop: 14 }}>
-      <div className="between" style={{ marginBottom: 7 }}>
-        <div className="strong" style={{ fontSize: 16 }}>{title}</div>
-        {editable && <button className="btn sm" onClick={onEdit}>✎ Add item</button>}
+    <div className="card proposal">
+      <div className="between" style={{ marginBottom: 10 }}>
+        <div className="strong">Trade proposal</div>
+        <span className={`chip ${fromMe ? '' : 'warn'}`}>{fromMe ? 'Offer sent' : 'Awaiting response'}</span>
       </div>
-      {items.length === 0 && <div className="card tiny muted">Nothing added yet for {ownerName}.</div>}
-      {items.map(i => (
-        <div key={i.id} className="card row">
-          <div style={{ flex: 1 }}>
-            <div className="strong">{i.label}</div>
-            <div className="tiny muted">{i.detail || 'Custom offer'}</div>
-          </div>
-          {editable && <button className="btn sm danger" onClick={() => onRemove(i.id)}>Remove</button>}
-        </div>
-      ))}
+
+      <div className="row" style={{ alignItems: 'flex-start', gap: 14 }}>
+        <ProposalColumn label="You give" items={p.offers[me] || []} />
+        <div className="vrule" />
+        <ProposalColumn label="You receive" items={p.offers[otherId] || []} />
+      </div>
+
+      <div className="btnrow" style={{ marginTop: 12 }}>
+        {fromMe ? (
+          <>
+            <button className="btn sm" onClick={() => navigate(`/c/${convId}/offer`)}>Edit offer</button>
+            <button className="btn sm danger" onClick={() => { actions.withdrawProposal(convId); toast('Offer cancelled') }}>Cancel</button>
+          </>
+        ) : (
+          <>
+            <button className="btn sm primary" onClick={() => { actions.respondProposal(convId, true); navigate(`/c/${convId}/accepted`) }}>Accept</button>
+            <button className="btn sm" onClick={() => navigate(`/c/${convId}/pick/${otherId}`)}>Counter</button>
+            <button className="btn sm danger" onClick={() => { actions.respondProposal(convId, false); toast('Trade declined') }}>Decline</button>
+          </>
+        )}
+      </div>
+      <div className="tiny muted" style={{ marginTop: 8 }}>
+        {fromMe ? `Waiting for ${other.name} to respond.` : `${other.name} is waiting on you.`}
+      </div>
     </div>
   )
 }
 
-function ItemPicker({ forUser, onAdd }: { forUser: string; onAdd: (i: TradeItem) => void }) {
+export function ProposalColumn({ label, items }: { label: string; items: TradeItem[] }) {
   const { state } = useStore()
-  const [custom, setCustom] = useState('')
-  const theirPosts = state.posts.filter(p => p.ownerId === forUser && p.kind === 'listing' && p.status === 'live')
-
-  const fromPost = (p: Post): TradeItem => ({
-    id: uid('ti'),
-    label: p.title,
-    postId: p.id,
-    detail: `Listing · ${p.frequency === 'recurring' ? 'Recurring' : 'One-time'}`,
-  })
-
   return (
-    <>
-      <div className="label" style={{ marginBottom: 6 }}>Live listings</div>
-      {theirPosts.length === 0 && <div className="tiny muted" style={{ marginBottom: 10 }}>No live listings to pick from.</div>}
-      <div className="sheet-list">
-        {theirPosts.map(p => (
-          <button key={p.id} className="item" onClick={() => onAdd(fromPost(p))}>
-            <Thumb post={p} size="xs" />
-            <span style={{ flex: 1 }}>{p.title}</span>
-            <span className="tiny muted">{p.frequency === 'recurring' ? 'Recurring' : 'One-time'}</span>
+    <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="label" style={{ marginBottom: 6 }}>{label}</div>
+      {items.length === 0 && <div className="tiny muted">Nothing</div>}
+      {items.map(i => {
+        const post = state.posts.find(x => x.id === i.postId)
+        return (
+          <button key={i.id} style={{ marginBottom: 8, display: 'block', textAlign: 'left' }} disabled={!post}
+            onClick={() => post && navigate(`/p/${post.id}`)} aria-label={`View ${i.label}`}>
+            {post ? <Thumb post={post} size="sm" /> : <div className="thumb-img sm" aria-hidden><Icon name="gift" /></div>}
+            <div className="tiny strong" style={{ marginTop: 3, color: 'var(--ink)' }}>{i.label}</div>
           </button>
-        ))}
-      </div>
-      <div className="label" style={{ margin: '16px 0 6px' }}>Something else</div>
-      <div className="row">
-        <input type="text" value={custom} onChange={e => setCustom(e.target.value)} placeholder="e.g. Meal swipe" aria-label="Custom trade item" />
-        <button className="btn sm primary" disabled={!custom.trim()}
-          onClick={() => onAdd({ id: uid('ti'), label: custom.trim(), detail: 'Custom offer' })}>Add</button>
-      </div>
-      <div style={{ height: 10 }} />
-    </>
+        )
+      })}
+    </div>
   )
 }
 
-function MeetupBlock({ convId }: { convId: string }) {
+/* ------------------------------ meetup ------------------------------ */
+
+function MeetupCard({ convId }: { convId: string }) {
   const { state } = useStore()
   const actions = useActions()
   const toast = useToast()
@@ -308,96 +215,64 @@ function MeetupBlock({ convId }: { convId: string }) {
   const me = state.currentUserId
   const other = state.students.find(s => s.id === otherParty(conv, me))!
   const m = conv.trade.meetup
-  const [location, setLocation] = useState(m?.location || '')
-  const [date, setDate] = useState(m?.date || '')
-  const [time, setTime] = useState(m?.time || '')
-  const [editing, setEditing] = useState(!m)
+  const confirmed = conv.trade.status === 'confirmed'
 
-  const confirmedByMe = !!m?.confirmedBy.includes(me)
-  const bothConfirmed = conv.trade.status === 'confirmed' || conv.trade.status === 'completed'
+  if (!m) {
+    return (
+      <div className="card">
+        <div className="strong">No meetup yet</div>
+        <div className="tiny muted" style={{ margin: '2px 0 10px' }}>Pick a public place on campus and a time.</div>
+        <button className="btn primary block" onClick={() => navigate(`/c/${convId}/meetup`)}>Arrange meetup</button>
+      </div>
+    )
+  }
 
-  if (conv.trade.status === 'completed') return null
-
+  const mine = m.confirmedBy.includes(me)
   return (
-    <div style={{ marginTop: 18 }}>
-      <div className="section-title" style={{ marginTop: 0 }}>Meetup</div>
+    <div className="card">
+      <div className="between">
+        <div className="strong">{confirmed ? 'Meetup confirmed' : 'Suggested meetup'}</div>
+        {confirmed && <span className="chip accent">Confirmed</span>}
+      </div>
+      <div style={{ marginTop: 6 }}><Icon name="pin" /> {m.location}</div>
+      <div className="muted"><Icon name="calendar" /> {fmtDateLong(m.date)} · {fmtTime(m.time)}</div>
 
-      {m && !editing && (
-        <div className="card">
-          <div className="strong">📍 {m.location}</div>
-          <div className="muted" style={{ marginTop: 2 }}>{fmtDateLong(m.date)} · {fmtTime(m.time)}</div>
+      {!confirmed && (
+        <>
           <div className="tiny muted" style={{ marginTop: 6 }}>
-            {bothConfirmed
-              ? 'Confirmed by both of you.'
-              : confirmedByMe
-                ? `Waiting for ${other.name} to confirm.`
-                : `${other.name} suggested this.`}
+            {mine ? `Waiting for ${other.name} to confirm.` : `${other.name} suggested this.`}
           </div>
           <div className="btnrow" style={{ marginTop: 10 }}>
-            {!confirmedByMe && (
-              <button className="btn primary" onClick={() => { actions.confirmMeetup(convId); toast('Meetup confirmed') }}>
-                Confirm meetup
-              </button>
+            {!mine && (
+              <button className="btn sm primary" onClick={() => { actions.confirmMeetup(convId); navigate(`/c/${convId}/confirmed`) }}>Confirm</button>
             )}
-            <button className="btn" onClick={() => setEditing(true)}>Change details</button>
+            <button className="btn sm" onClick={() => navigate(`/c/${convId}/meetup`)}>Suggest another</button>
           </div>
-        </div>
+        </>
       )}
 
-      {editing && (
-        <div className="card">
-          <div className="field">
-            <label htmlFor="mt-loc">Where</label>
-            <input id="mt-loc" type="text" value={location} onChange={e => setLocation(e.target.value)} placeholder="Library lobby" />
-            <div className="chips" style={{ marginTop: 8 }}>
-              {['Library lobby', 'Student Union Main Entrance', 'Newcomb Hall', 'Lambeth Field lot'].map(s => (
-                <button key={s} className="chip selectable" onClick={() => setLocation(s)}>{s}</button>
-              ))}
-            </div>
-          </div>
-          <div className="row">
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="mt-date">Date</label>
-              <input id="mt-date" type="date" value={date} onChange={e => setDate(e.target.value)} />
-            </div>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="mt-time">Time</label>
-              <input id="mt-time" type="time" value={time} onChange={e => setTime(e.target.value)} />
-            </div>
-          </div>
-          <button
-            className="btn primary block"
-            disabled={!location.trim() || !date || !time}
-            onClick={() => {
-              actions.proposeMeetup(convId, location.trim(), date, time)
-              setEditing(false)
-              toast(`Sent to ${other.name} to confirm`)
-            }}
-          >
-            {m ? 'Send updated details' : 'Send meetup details'}
-          </button>
-        </div>
-      )}
-
-      {bothConfirmed && (
-        <div style={{ marginTop: 12 }}>
-          <div className="tiny muted" style={{ marginBottom: 8 }}>
+      {confirmed && (
+        <>
+          <div className="tiny muted" style={{ margin: '8px 0' }}>
             {conv.trade.completedBy.includes(me)
-              ? `You marked this complete. Waiting for ${other.name}.`
-              : 'Met up already? Mark the exchange complete.'}
+              ? `You confirmed receipt. Waiting for ${other.name}.`
+              : 'Met up already? Confirm you received everything.'}
           </div>
-          <button
-            className="btn primary block"
-            disabled={conv.trade.completedBy.includes(me)}
-            onClick={() => { actions.markComplete(convId); toast('Marked complete') }}
-          >
-            ✅ Mark exchange complete
-          </button>
-        </div>
+          <div className="btnrow">
+            {conv.trade.completedBy.includes(me)
+              ? <button className="btn sm" onClick={() => navigate(`/c/${convId}/rate`)}>
+                {conv.trade.ratings.some(r => r.by === me) ? 'Edit rating' : `Rate ${other.name.split(' ')[0]}`}
+              </button>
+              : <button className="btn sm primary" onClick={() => navigate(`/c/${convId}/receipt`)}>Confirm receipt &amp; rate</button>}
+            <button className="btn sm" onClick={() => navigate(`/c/${convId}/confirmed`)}>Meetup details</button>
+          </div>
+        </>
       )}
     </div>
   )
 }
+
+/* ----------------------------- completed ---------------------------- */
 
 function CompletedCard({ convId }: { convId: string }) {
   const { state } = useStore()
@@ -413,9 +288,9 @@ function CompletedCard({ convId }: { convId: string }) {
 
   return (
     <div className="card" style={{ background: 'var(--accent-soft)', borderColor: '#c3ded5' }}>
-      <div className="strong">🎉 Trade completed</div>
+      <div className="strong"><Icon name="check" /> Trade completed</div>
       <div className="tiny muted" style={{ marginTop: 2 }}>
-        {conv.trade.completedAt ? relTime(conv.trade.completedAt) : ''} · {other.name} is now at ★ {rating(other).toFixed(1)}
+        {conv.trade.completedAt ? relTime(conv.trade.completedAt) : ''} · {other.name} is now at <Icon name="star" fill /> {rating(other).toFixed(1)}
       </div>
 
       <div className="divider" style={{ margin: '12px -12px' }} />
@@ -441,7 +316,7 @@ function CompletedCard({ convId }: { convId: string }) {
       {theirs && (
         <div className="card" style={{ marginTop: 12, marginBottom: 0 }}>
           <div className="tiny label">{other.name} rated you</div>
-          <div className="strong">{'★'.repeat(theirs.stars)}</div>
+          <div className="strong"><StarRow n={theirs.stars} /></div>
           {theirs.text && <div className="tiny muted">“{theirs.text}”</div>}
         </div>
       )}

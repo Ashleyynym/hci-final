@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Icon } from '../icons'
 import { back, navigate } from '../router'
 import { COMMON_TRADE_OPTIONS, CONDITIONS, GOOD_CATEGORIES, PICKUP_AREAS, SERVICE_CATEGORIES } from '../seed'
 import { useActions, useStore } from '../store'
-import type { AcceptKind, Condition, Frequency, ItemType, PostKind } from '../types'
-import { ChipEditor, Segment, useToast } from '../ui'
+import type { AcceptKind, Condition, Frequency, ItemType, Post, PostKind } from '../types'
+import { ChipEditor, Segment, Sheet, Thumb, useToast } from '../ui'
 
-const EMOJI = ['📦', '🪑', '💡', '🚲', '📚', '🎧', '🧊', '🖼️', '🎒', '👕', '🍳', '🏀', '🎸', '💅', '✂️', '📸', '➗', '🎂', '🔧', '🧹', '🚗', '🎹', '🧘', '🐶']
+const LIBRARY = [
+  'lamp', 'chair', 'bike', 'bike-parked', 'books', 'books-row', 'headphones', 'laptop', 'fridge', 'backpack', 'clothes', 'plant',
+  'cooking', 'coffee', 'guitar', 'camera', 'tripod', 'nails', 'makeup', 'scissors', 'chalkboard', 'cake', 'painting', 'canvas', 'tools', 'airplane',
+].map(n => `photos/${n}.jpg`)
 
 async function fileToDataUrl(file: File): Promise<string> {
   const raw = await new Promise<string>((res, rej) => {
@@ -33,14 +37,14 @@ async function fileToDataUrl(file: File): Promise<string> {
   })
 }
 
-export default function Compose({ editId, initialKind }: { editId?: string; initialKind?: PostKind }) {
+export default function Compose({ editId, initialKind, initialType }: { editId?: string; initialKind?: PostKind; initialType?: ItemType }) {
   const { state, me } = useStore()
   const actions = useActions()
   const toast = useToast()
   const editing = editId ? state.posts.find(p => p.id === editId) : undefined
 
   const [kind, setKind] = useState<PostKind>(editing?.kind || initialKind || 'listing')
-  const [type, setType] = useState<ItemType>(editing?.type || 'good')
+  const [type, setType] = useState<ItemType>(editing?.type || initialType || 'good')
   const [title, setTitle] = useState(editing?.title || '')
   const [description, setDescription] = useState(editing?.description || '')
   const [category, setCategory] = useState(editing?.category || '')
@@ -56,6 +60,7 @@ export default function Compose({ editId, initialKind }: { editId?: string; init
   const [hasDeadline, setHasDeadline] = useState(!!editing?.neededBy)
   const [neededBy, setNeededBy] = useState(editing?.neededBy || '')
   const [autofilled, setAutofilled] = useState(false)
+  const [relistOpen, setRelistOpen] = useState(false)
 
   useEffect(() => {
     if (!editing) setCategory('')
@@ -82,6 +87,24 @@ export default function Compose({ editId, initialKind }: { editId?: string; init
     toast('Filled in from your profile — you can still edit it')
   }
 
+  // past posts first: those are the ones worth relisting
+  const myPosts = state.posts
+    .filter(p => p.ownerId === me.id)
+    .sort((a, b) => Number(a.status === 'live' || a.status === 'open') - Number(b.status === 'live' || b.status === 'open'))
+
+  const copyFrom = (p: Post) => {
+    setKind(p.kind); setType(p.type); setTitle(p.title); setDescription(p.description)
+    setImages(p.images); setTradeOptions(p.tradeOptions); setOpenToOther(p.openToOther)
+    setCondition((p.condition as Condition) || 'Good'); setPickupArea(p.pickupArea || me.homeArea)
+    setFrequency(p.frequency || 'one-time'); setAcceptKind(p.acceptKind || 'both')
+    setSocial(p.social || (p.type === 'service' ? me.instagram || '' : ''))
+    setHasDeadline(false); setNeededBy('')
+    setTimeout(() => setCategory(p.category), 0) // after the type-change effect clears it
+    setAutofilled(true)
+    setRelistOpen(false)
+    toast(`Copied from “${p.title}” — edit anything before publishing`)
+  }
+
   const addPhoto = async (files: FileList | null) => {
     if (!files?.length) return
     const urls = await Promise.all([...files].slice(0, 3).map(fileToDataUrl))
@@ -92,7 +115,7 @@ export default function Compose({ editId, initialKind }: { editId?: string; init
     if (errors.length) { toast(errors[0]); return }
     const payload = {
       kind, type, title: title.trim(), description: description.trim(), category,
-      images: images.length ? images : [type === 'service' ? '🛎️' : '📦'],
+      images,
       tradeOptions, openToOther,
       ...(isListing
         ? {
@@ -116,7 +139,7 @@ export default function Compose({ editId, initialKind }: { editId?: string; init
   return (
     <>
       <div className="topbar">
-        {editing && <button className="iconbtn" onClick={back} aria-label="Back">‹</button>}
+        <button className="iconbtn" onClick={back} aria-label="Back"><Icon name="back" /></button>
         <h1>{editing ? 'Edit post' : 'Create a post'}</h1>
       </div>
 
@@ -136,15 +159,22 @@ export default function Compose({ editId, initialKind }: { editId?: string; init
       </div>
       {editing && <div className="tiny muted" style={{ marginBottom: 12 }}>Post type cannot be changed after publishing.</div>}
 
-      <button className="btn block" style={{ marginBottom: 16 }} onClick={autofill}>
-        👤 Autofill from profile
-      </button>
+      {!editing && (
+        <button className="btn block" style={{ marginBottom: 14 }} onClick={() => setRelistOpen(true)}>
+          <Icon name="refresh" /> Relist from profile
+        </button>
+      )}
 
-      <div className="field">
-        <label htmlFor="f-campus">Campus</label>
-        <input id="f-campus" type="text" value={campus} onChange={e => setCampus(e.target.value)} />
-        {autofilled && <div className="hint">Autofilled from your profile · editable</div>}
-      </div>
+      {isListing && type === 'service' && (
+        <div className="field">
+          <label htmlFor="f-social">Instagram (optional)</label>
+          <div className="row">
+            <span aria-hidden><Icon name="instagram" /></span>
+            <input id="f-social" type="text" value={social} onChange={e => setSocial(e.target.value)} placeholder="yourhandle" />
+          </div>
+          {autofilled && social && <div className="hint">Filled in from your profile · editable</div>}
+        </div>
+      )}
 
       <div className="field">
         <label htmlFor="f-title">Title <span className="req">*</span></label>
@@ -168,30 +198,29 @@ export default function Compose({ editId, initialKind }: { editId?: string; init
 
       <div className="field">
         <div className="fieldlabel">{type === 'service' && isListing ? 'Work samples (optional)' : 'Photos (optional)'}</div>
-        <div className="chips" style={{ marginBottom: 8 }}>
+        <div className="photo-row">
           {images.map((im, i) => (
-            <span key={i} className="chip lg">
-              {im.startsWith('data:')
-                ? <img src={im} alt="" style={{ width: 26, height: 26, borderRadius: 6, objectFit: 'cover' }} />
-                : <span style={{ fontSize: 18 }}>{im}</span>}
-              <button aria-label="Remove photo" onClick={() => setImages(images.filter((_, j) => j !== i))}>×</button>
-            </span>
+            <div key={i} className="photo-pick on">
+              <img src={im} alt="" />
+              <button className="photo-x" aria-label="Remove photo" onClick={() => setImages(images.filter((_, j) => j !== i))}><Icon name="x" /></button>
+            </div>
           ))}
-          {images.length === 0 && <span className="tiny muted">Pick an icon or upload a photo</span>}
+          <label className="photo-pick upload">
+            <Icon name="camera" size={22} />
+            <span className="tiny">Upload</span>
+            <input type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => addPhoto(e.target.files)} />
+          </label>
         </div>
-        <div className="chips">
-          {EMOJI.map(e => (
-            <button key={e} className={`chip selectable ${images.includes(e) ? 'selected' : ''}`}
-              aria-label={`Use ${e} as the image`}
-              onClick={() => setImages(prev => prev.includes(e) ? prev.filter(x => x !== e) : [e, ...prev].slice(0, 4))}>
-              <span style={{ fontSize: 16 }}>{e}</span>
+        <div className="hint" style={{ margin: '8px 0 6px' }}>Or pick a stock photo:</div>
+        <div className="photo-row scroll">
+          {LIBRARY.map(src => (
+            <button key={src} className={`photo-pick ${images.includes(src) ? 'on' : ''}`} aria-pressed={images.includes(src)}
+              aria-label={`Use the ${src.replace('photos/', '').replace('.jpg', '').replace('-', ' ')} photo`}
+              onClick={() => setImages(prev => prev.includes(src) ? prev.filter(x => x !== src) : [src, ...prev].slice(0, 4))}>
+              <img src={src} alt="" loading="lazy" />
             </button>
           ))}
         </div>
-        <label className="btn sm" style={{ marginTop: 10, display: 'inline-flex' }}>
-          📷 Upload photo
-          <input type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => addPhoto(e.target.files)} />
-        </label>
       </div>
 
       {isListing && type === 'good' && (
@@ -212,33 +241,22 @@ export default function Compose({ editId, initialKind }: { editId?: string; init
         </>
       )}
 
-      {isListing && type === 'service' && (
-        <div className="field">
-          <label htmlFor="f-social">Social link (optional)</label>
-          <div className="row">
-            <span aria-hidden>📷</span>
-            <input id="f-social" type="text" value={social} onChange={e => setSocial(e.target.value)} placeholder="yourhandle" />
-          </div>
-          <div className="hint">Shown on the listing as an Instagram portfolio link.</div>
-        </div>
-      )}
-
       {isListing && (
         <>
+          <div className="field">
+            <div className="fieldlabel">Accept in exchange <span className="req">*</span></div>
+            <Segment value={acceptKind} onChange={(v: AcceptKind) => setAcceptKind(v)}
+              options={[
+                { value: 'services', label: 'Services only' },
+                { value: 'goods', label: 'Goods only' },
+                { value: 'both', label: 'Both' },
+              ]} />
+          </div>
           <div className="field">
             <div className="fieldlabel">Frequency <span className="req">*</span></div>
             <Segment value={frequency} onChange={(v: Frequency) => setFrequency(v)}
               options={[{ value: 'one-time', label: 'One-time' }, { value: 'recurring', label: 'Recurring' }]} />
             <div className="hint">Recurring offers stay live after a completed trade.</div>
-          </div>
-          <div className="field">
-            <div className="fieldlabel">Accept in exchange <span className="req">*</span></div>
-            <Segment value={acceptKind} onChange={(v: AcceptKind) => setAcceptKind(v)}
-              options={[
-                { value: 'goods', label: 'Goods only' },
-                { value: 'services', label: 'Services only' },
-                { value: 'both', label: 'Both' },
-              ]} />
           </div>
         </>
       )}
@@ -272,14 +290,37 @@ export default function Compose({ editId, initialKind }: { editId?: string; init
         </label>
       </div>
 
+      <div className="field">
+        <label htmlFor="f-campus">Campus</label>
+        <input id="f-campus" type="text" value={campus} onChange={e => setCampus(e.target.value)} />
+        <div className="hint">From your profile · editable</div>
+      </div>
+
       {errors.length > 0 && (
         <div className="banner warn">Before publishing: {errors.join(' · ')}</div>
       )}
 
       <button className="btn primary block" style={{ marginTop: 4 }} onClick={submit}>
-        {editing ? 'Save changes' : kind === 'request' ? 'Publish request' : 'Publish listing'}
+        {editing ? 'Save changes' : 'Publish post'}
       </button>
       <div style={{ height: 20 }} />
+
+      <Sheet open={relistOpen} onClose={() => setRelistOpen(false)} title="Relist from profile">
+        <div className="sheet-list">
+          <button className="item" onClick={() => { autofill(); setRelistOpen(false) }}>
+            <Icon name="user" /> Just fill in my profile details
+          </button>
+          {myPosts.map(p => (
+            <button key={p.id} className="item" onClick={() => copyFrom(p)}>
+              <Thumb post={p} size="xs" />
+              <span style={{ flex: 1 }}>{p.title}</span>
+              <span className="tiny muted">{p.kind === 'request' ? 'Request' : p.status === 'live' ? 'Live' : 'Past'}</span>
+            </button>
+          ))}
+        </div>
+        {myPosts.length === 0 && <div className="tiny muted" style={{ padding: '8px 4px' }}>You have no earlier posts to copy yet.</div>}
+        <div style={{ height: 8 }} />
+      </Sheet>
     </>
   )
 }

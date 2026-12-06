@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react'
+import { Icon } from './icons'
 import { navigate, useRoute } from './router'
 import { unreadCount, useStore } from './store'
 import { ToastHost } from './ui'
@@ -7,23 +8,27 @@ import ConversationScreen from './screens/Conversation'
 import Favorites from './screens/Favorites'
 import Inbox from './screens/Inbox'
 import Listings from './screens/Listings'
+import OfferPicker from './screens/OfferPicker'
 import PostDetail from './screens/PostDetail'
 import Profile, { PublicProfile } from './screens/Profile'
 import Requests from './screens/Requests'
 import Settings from './screens/Settings'
-import Trades from './screens/Trades'
+import Trades, { WishlistsScreen } from './screens/Trades'
+import {
+  AllSet, ArrangeMeetup, ConfirmReceipt, CreateOffer, MeetupConfirmed, MeetupSent, OfferSent, RateUser, TradeAccepted,
+} from './screens/TradeFlow'
 
 const TABS = [
-  { key: 'listings', icon: '🗂', label: 'Listings', to: '/listings' },
-  { key: 'requests', icon: '🙋', label: 'Requests', to: '/requests' },
-  { key: 'compose', icon: '➕', label: 'Post', to: '/compose' },
-  { key: 'inbox', icon: '✉️', label: 'Inbox', to: '/inbox' },
-  { key: 'profile', icon: '👤', label: 'Profile', to: '/profile' },
+  { key: 'listings', icon: 'layers', label: 'Listings', to: '/listings' },
+  { key: 'requests', icon: 'help', label: 'Requests', to: '/requests' },
+  { key: 'compose', icon: 'plusSquare', label: 'Post', to: '/compose' },
+  { key: 'inbox', icon: 'mail', label: 'Inbox', to: '/inbox' },
+  { key: 'profile', icon: 'user', label: 'Profile', to: '/profile' },
 ]
 
 function Screen() {
   const route = useRoute()
-  const [head, second] = route.parts
+  const [head, second, third, fourth] = route.parts
 
   switch (head) {
     case 'listings': return <Listings />
@@ -33,16 +38,31 @@ function Screen() {
         key={route.raw}
         editId={route.query.get('edit') || undefined}
         initialKind={(route.query.get('kind') as any) || undefined}
+        initialType={(route.query.get('type') as any) || undefined}
       />
     )
     case 'inbox': return <Inbox />
     case 'profile': return <Profile key={route.query.get('tab') || 'listings'} tab={(route.query.get('tab') as any) || undefined} />
     case 'favorites': return <Favorites />
     case 'trades': return <Trades />
+    case 'wishlists': return <WishlistsScreen />
     case 'settings': return <Settings />
     case 'p': return <PostDetail key={second} postId={second} />
     case 'u': return <PublicProfile key={second} userId={second} />
-    case 'c': return <ConversationScreen key={second} convId={second} initialTab={(route.query.get('tab') as any) || undefined} />
+    case 'c':
+      switch (third) {
+        case 'pick': return <OfferPicker key={route.raw} convId={second} userId={fourth} />
+        case 'offer': return <CreateOffer key={second} convId={second} />
+        case 'sent': return <OfferSent convId={second} />
+        case 'accepted': return <TradeAccepted convId={second} />
+        case 'meetup': return <ArrangeMeetup key={second} convId={second} />
+        case 'meetup-sent': return <MeetupSent convId={second} />
+        case 'confirmed': return <MeetupConfirmed convId={second} />
+        case 'receipt': return <ConfirmReceipt convId={second} />
+        case 'rate': return <RateUser key={second} convId={second} />
+        case 'done': return <AllSet convId={second} />
+        default: return <ConversationScreen key={second} convId={second} />
+      }
     default: return <Listings />
   }
 }
@@ -62,10 +82,12 @@ export default function App() {
     document.querySelector('.screen')?.scrollTo({ top: 0 })
   }, [route.raw])
 
+  const hideTabs = head === 'c' && !['offer', 'confirmed', 'done'].includes(route.parts[2])
+
   const activeTab =
     head === 'favorites' ? 'listings'
       : head === 'c' ? 'inbox'
-        : head === 'u' || head === 'settings' || head === 'trades' ? 'profile'
+        : head === 'u' || head === 'settings' || head === 'trades' || head === 'wishlists' ? 'profile'
           : head === 'p' ? '' : head
 
   return (
@@ -74,15 +96,15 @@ export default function App() {
         <div className="screen">
           <Screen />
         </div>
-        <nav className="tabbar" aria-label="Main">
+        {!hideTabs && <nav className="tabbar" aria-label="Main">
           {TABS.map(t => (
             <button key={t.key} aria-pressed={activeTab === t.key} onClick={() => navigate(t.to)}>
-              <span className="ic" aria-hidden>{t.icon}</span>
+              <span className="tabic"><Icon name={t.icon} /></span>
               {t.label}
               {t.key === 'inbox' && unread > 0 && <span className="dot" aria-label={`${unread} unread`} />}
             </button>
           ))}
-        </nav>
+        </nav>}
       </div>
     </ToastHost>
   )

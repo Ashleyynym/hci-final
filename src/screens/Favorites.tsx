@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Icon } from '../icons'
 import { back, navigate } from '../router'
 import { useActions, useMyData, useStore } from '../store'
 import type { Post } from '../types'
 import { Empty, Sheet, Thumb, deadlineLabel, useToast } from '../ui'
 
-export function FavoritesView() {
+export function FavoritesView({ newGroupSignal = 0, inlineHeader = true }: { newGroupSignal?: number; inlineHeader?: boolean }) {
   const { state } = useStore()
   const data = useMyData()
   const actions = useActions()
@@ -13,6 +14,7 @@ export function FavoritesView() {
   const [groupName, setGroupName] = useState('')
   const [moving, setMoving] = useState<Post | null>(null)
   const [groupMenu, setGroupMenu] = useState<string | null>(null)
+  useEffect(() => { if (newGroupSignal) setNewGroup(true) }, [newGroupSignal])
 
   const savedPosts = useMemo(() => {
     return data.saved
@@ -31,16 +33,18 @@ export function FavoritesView() {
     toast(`Created “${n}”`)
   }
 
-  if (savedPosts.length === 0 && data.groups.length === 0) {
-    return <Empty icon="🤍" title="Nothing saved yet" note="Tap the heart on any listing or request to save it here." />
-  }
 
   return (
     <>
-      <div className="between" style={{ marginBottom: 10 }}>
-        <span className="tiny muted">{savedPosts.length} saved</span>
-        <button className="btn sm" onClick={() => setNewGroup(true)}>+ New group</button>
-      </div>
+      {inlineHeader && (
+        <div className="between" style={{ marginBottom: 10 }}>
+          <span className="tiny muted">{savedPosts.length} saved</span>
+          <button className="btn sm" onClick={() => setNewGroup(true)}>+ New group</button>
+        </div>
+      )}
+      {savedPosts.length === 0 && data.groups.length === 0 && (
+        <Empty icon="heart" title="Nothing saved yet" note="Tap the heart on any listing or request to save it here." />
+      )}
 
       {groups.map(g => {
         const items = savedPosts.filter(x => (g.id === '__ungrouped' ? !x.saved.groupId : x.saved.groupId === g.id))
@@ -48,9 +52,9 @@ export function FavoritesView() {
         return (
           <div key={g.id} style={{ marginBottom: 18 }}>
             <div className="between" style={{ marginBottom: 6 }}>
-              <div className="strong">📁 {g.name} <span className="tiny muted">({items.length})</span></div>
+              <div className="strong"><Icon name="folder" /> {g.name} <span className="tiny muted">({items.length})</span></div>
               {g.id !== '__ungrouped' && (
-                <button className="iconbtn" aria-label={`Options for ${g.name}`} onClick={() => setGroupMenu(g.id)}>⋯</button>
+                <button className="iconbtn" aria-label={`Options for ${g.name}`} onClick={() => setGroupMenu(g.id)}><Icon name="more" /></button>
               )}
             </div>
             {items.length === 0 && <div className="tiny muted" style={{ paddingBottom: 6 }}>Empty — move something here.</div>}
@@ -67,7 +71,9 @@ export function FavoritesView() {
                     </div>
                   </div>
                 </button>
-                <button className="iconbtn" aria-label={`Options for ${post.title}`} onClick={() => setMoving(post)}>⋯</button>
+                <button className="iconbtn" aria-label={`Remove ${post.title} from favorites`}
+                  onClick={() => { actions.removeSaved(post.id); toast('Removed from favorites') }}><Icon name="heart" fill style={{ color: '#d6453d' }} /></button>
+                <button className="iconbtn" aria-label={`Options for ${post.title}`} onClick={() => setMoving(post)}><Icon name="more" /></button>
               </div>
             ))}
           </div>
@@ -88,16 +94,16 @@ export function FavoritesView() {
         <div className="sheet-list">
           {data.groups.map(g => (
             <button key={g.id} className="item" onClick={() => { actions.moveSaved(moving!.id, g.id); setMoving(null); toast(`Moved to ${g.name}`) }}>
-              📁 {g.name}
+              <Icon name="folder" /> {g.name}
             </button>
           ))}
           <button className="item" onClick={() => { actions.moveSaved(moving!.id, null); setMoving(null); toast('Moved to Ungrouped') }}>
-            📂 Ungrouped
+            <Icon name="folder" /> Ungrouped
           </button>
-          <button className="item" onClick={() => { setMoving(null); setNewGroup(true) }}>➕ New group…</button>
+          <button className="item" onClick={() => { setMoving(null); setNewGroup(true) }}><Icon name="plus" /> New group…</button>
           <button className="item" style={{ color: 'var(--warn)' }}
             onClick={() => { actions.removeSaved(moving!.id); setMoving(null); toast('Removed from favorites') }}>
-            🗑 Remove from favorites
+            <Icon name="trash" /> Remove from favorites
           </button>
         </div>
       </Sheet>
@@ -108,12 +114,12 @@ export function FavoritesView() {
             const name = prompt('Rename group', data.groups.find(g => g.id === groupMenu)?.name || '')
             if (name?.trim()) actions.renameGroup(groupMenu!, name.trim())
             setGroupMenu(null)
-          }}>✏️ Rename group</button>
+          }}><Icon name="pencil" /> Rename group</button>
           <button className="item" style={{ color: 'var(--warn)' }} onClick={() => {
             actions.deleteGroup(groupMenu!)
             setGroupMenu(null)
             toast('Group deleted — saves moved to Ungrouped')
-          }}>🗑 Delete group</button>
+          }}><Icon name="trash" /> Delete group</button>
         </div>
       </Sheet>
     </>
@@ -121,13 +127,16 @@ export function FavoritesView() {
 }
 
 export default function Favorites() {
+  const [signal, setSignal] = useState(0)
   return (
     <>
-      <div className="topbar">
-        <button className="iconbtn" onClick={back} aria-label="Back">‹</button>
+      <div className="topbar bordered">
+        <button className="iconbtn" onClick={back} aria-label="Back"><Icon name="back" /></button>
         <h1>Favorites</h1>
+        <button className="btn sm" onClick={() => setSignal(n => n + 1)}>+ New group</button>
       </div>
-      <FavoritesView />
+      <div style={{ height: 8 }} />
+      <FavoritesView newGroupSignal={signal} inlineHeader={false} />
     </>
   )
 }

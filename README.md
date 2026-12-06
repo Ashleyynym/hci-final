@@ -20,7 +20,7 @@ Other scripts:
 | `npm run build` | production build into `dist/` |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run verify` | drives the two required flows through the real state logic |
-| `npm run smoke` | renders all 26 routes and fails on any React error |
+| `npm run smoke` | renders every route and fails on any React error |
 | `npm test` | all three |
 
 ## How it works
@@ -43,7 +43,7 @@ everything survives a refresh. There is no server.
 
 ### Testing both sides of a trade
 
-Profile → Settings → **Switch account** signs you in as any of the six seeded
+Profile → ⚙️ → **Switch account** signs you in as any of the six seeded
 students, with their own listings, favorites and inbox. A conversation's `⋯`
 menu has a shortcut to switch straight to the other student, so you can send an
 offer, switch, accept it, switch back and confirm the meetup.
@@ -52,31 +52,37 @@ Settings also has **Reset demo data** to put the sample content back.
 
 ### Trade lifecycle
 
-A conversation is tied to the post that started it and has a Chat view and a
-Trade view. In Trade, either student can state what each side would give (items
-come from live listings or free text) and send an offer.
+A conversation is tied to the post that started it and is a single thread: the
+trade's current state is pinned at the top, the messages follow.
 
-```
-negotiating ── offer sent ─► pending ── accepted ─► meetup proposed
-                                                         │
-                                        both confirm ────┤
-                                                         ▼
-                                                     confirmed  (Inbox → Confirmed upcoming)
-                                                         │
-                                      both mark complete ▼
-                                                     completed  → ratings, trade history
-```
+1. **Create offer** — a You side and a Them side; Edit opens a full-screen
+   picker of that student's live listings, plus free text for things like a
+   meal swipe. Sending shows "Trade offer sent".
+2. **Respond** — the sender sees *Offer sent* (Edit offer / Cancel); the
+   receiver sees *Awaiting response* (Accept / Counter / Decline).
+3. **Arrange meetup** — after accepting, pick a public campus place, date and
+   time. The other student confirms or suggests another.
+4. **Confirm receipt and rate** — each student confirms they received what was
+   agreed and leaves a rating. When both have, the trade is complete.
+
+The inbox mirrors this: **Active** (still negotiating), **Accepted** (agreed,
+meetup suggested or confirmed), **Archived** (completed).
 
 On completion both students gain a successful trade, one-time listings move to
-**Past listings**, recurring listings stay live for future exchanges, and any
-request involved is closed.
+Past, recurring listings stay live, and any request involved is closed.
 
 ## What is in the seed
 
-Six students, 20 posts (live, traded and ended listings plus open requests with
-and without deadlines), four conversations covering each trade state —
-negotiating with no offer yet, negotiating, confirmed upcoming, and a completed
-trade with ratings on both sides — plus grouped favorites and wishlists.
+Eight students, about 45 posts (live, traded and ended listings; open and closed
+requests with and without deadlines) and a dozen conversations with real chat
+history covering every trade state: plain chat, offer received, offer sent,
+accepted with a suggested meetup, confirmed, and completed with ratings. Every
+account has its own inbox, favorites and listings, so switching users always
+lands somewhere populated.
+
+Photos are CC0 / public domain stock images in `public/photos/` (sources in
+`public/photos/CREDITS.md`). Icons are drawn in `src/icons.tsx`; the interface
+uses no emoji.
 
 ## Scope notes
 

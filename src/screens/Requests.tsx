@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Icon } from '../icons'
 import { RequestCard } from '../components'
 import { navigate } from '../router'
 import { GOOD_CATEGORIES, SERVICE_CATEGORIES } from '../seed'
@@ -45,14 +46,14 @@ export default function Requests() {
     <>
       <div className="topbar">
         <h1>Requests</h1>
-        <button className="iconbtn" aria-label="Favorites" onClick={() => navigate('/favorites')}>🤍</button>
+        <button className="iconbtn" aria-label="Favorites" onClick={() => navigate('/favorites')}><Icon name="heart" /></button>
       </div>
 
       <div className="row" style={{ marginBottom: 10 }}>
         <div className="search">
-          <span aria-hidden>🔍</span>
+          <span aria-hidden><Icon name="search" /></span>
           <input type="text" value={q} onChange={e => setQ(e.target.value)} placeholder="Search requests" aria-label="Search requests" />
-          {q && <button className="iconbtn" aria-label="Clear search" onClick={() => setQ('')}>✕</button>}
+          {q && <button className="iconbtn" aria-label="Clear search" onClick={() => setQ('')}><Icon name="x" /></button>}
         </div>
       </div>
 
@@ -77,7 +78,7 @@ export default function Requests() {
       </div>
 
       {results.length === 0
-        ? <Empty icon="📭" title="No requests match" note="Try a different filter, or post what you are looking for." />
+        ? <Empty icon="mail" title="No requests match" note="Try a different filter, or post what you are looking for." />
         : results.map(p => (
           <RequestCard
             key={p.id}

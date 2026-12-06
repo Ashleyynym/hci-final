@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
+import { Icon } from './icons'
 import { daysUntil } from './logic'
 import type { Post, Student } from './types'
 
@@ -52,17 +53,22 @@ export function deadlineLabel(d: string) {
 
 /* ---------------- primitives ---------------- */
 
-export function Thumb({ post, size = '' }: { post: Post; size?: 'sm' | 'xs' | 'hero' | '' }) {
+export function initials(name?: string) {
+  if (!name) return '?'
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').replace(/[^A-Za-z]/g, '').toUpperCase() || '?'
+}
+
+export function Thumb({ post, size = '' }: { post: Post; size?: 'sm' | 'xs' | 'hero' | 'sample' | '' }) {
   const img = post.images?.[0]
   const cls = `thumb-img ${size}`.trim()
-  if (img && img.startsWith('data:')) return <img className={cls} src={img} alt={post.title} />
-  return <div className={cls} aria-hidden>{img || (post.type === 'service' ? '🛎️' : '📦')}</div>
+  if (img && (img.startsWith('data:') || img.startsWith('photos/'))) return <img className={cls} src={img} alt={post.title} />
+  return <div className={cls} aria-hidden><Icon name={post.type === 'service' ? 'scissors' : 'box'} /></div>
 }
 
 export function Avatar({ student, size = '' }: { student?: Student; size?: 'sm' | 'lg' | '' }) {
   return (
     <div className={`avatar ${size}`.trim()} style={{ background: student?.color || '#e7e4dd' }} aria-hidden>
-      {student?.avatar || '🙂'}
+      {initials(student?.name)}
     </div>
   )
 }
@@ -80,7 +86,7 @@ export function Heart({ on, onClick, label, inline }: {
       aria-pressed={on}
       onClick={e => { e.stopPropagation(); e.preventDefault(); onClick(e) }}
     >
-      {on ? '❤️' : '🤍'}
+      <Icon name="heart" fill={on} style={{ color: on ? '#d6453d' : undefined }} />
     </button>
   )
 }
@@ -88,7 +94,7 @@ export function Heart({ on, onClick, label, inline }: {
 export function Segment<T extends string>({ value, onChange, options }: {
   value: T
   onChange: (v: T) => void
-  options: { value: T; label: string }[]
+  options: { value: T; label: React.ReactNode }[]
 }) {
   return (
     <div className="segment" role="group">
@@ -130,14 +136,14 @@ export function SelectPill({ value, onChange, options, placeholder }: {
 }
 
 export function Stars({ value, size = 14 }: { value: number; size?: number }) {
-  return <span style={{ fontSize: size, color: '#e5a53d' }} aria-label={`${value.toFixed(1)} stars`}>★</span>
+  return <span style={{ fontSize: size, color: '#e5a53d' }} aria-label={`${value.toFixed(1)} stars`}><Icon name="star" fill /></span>
 }
 
 export function StarPicker({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   return (
     <div className="stars">
       {[1, 2, 3, 4, 5].map(n => (
-        <button key={n} className={n <= value ? 'on' : ''} aria-label={`${n} star${n > 1 ? 's' : ''}`} onClick={() => onChange(n)}>★</button>
+        <button key={n} className={n <= value ? 'on' : ''} aria-label={`${n} star${n > 1 ? 's' : ''}`} onClick={() => onChange(n)}><Icon name="star" fill={n <= value} /></button>
       ))}
     </div>
   )
@@ -146,7 +152,7 @@ export function StarPicker({ value, onChange }: { value: number; onChange: (n: n
 export function Empty({ icon, title, note }: { icon: string; title: string; note?: string }) {
   return (
     <div className="empty">
-      <span className="big" aria-hidden>{icon}</span>
+      <span className="big"><Icon name={icon} size={38} /></span>
       <div className="strong" style={{ color: 'var(--ink-2)' }}>{title}</div>
       {note && <div className="tiny" style={{ marginTop: 4 }}>{note}</div>}
     </div>
@@ -219,7 +225,7 @@ export function ChipEditor({ value, onChange, suggestions, placeholder }: {
         {value.map(v => (
           <span key={v} className="chip accent">
             {v}
-            <button aria-label={`Remove ${v}`} onClick={() => onChange(value.filter(x => x !== v))} style={{ fontWeight: 800 }}>×</button>
+            <button aria-label={`Remove ${v}`} onClick={() => onChange(value.filter(x => x !== v))} style={{ fontWeight: 800 }}><Icon name="x" /></button>
           </span>
         ))}
         {value.length === 0 && <span className="tiny muted">Nothing added yet</span>}

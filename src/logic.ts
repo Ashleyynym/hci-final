@@ -4,7 +4,7 @@
  * verification script in scripts/ drives the same functions headlessly, so what
  * gets tested is exactly what the screens run.
  */
-import type { AppState, ID, Post, Student, TradeItem, UserData } from './types'
+import type { AppState, Conversation, ID, Post, Student, TradeItem, UserData } from './types'
 
 export const uid = (prefix = 'x') => `${prefix}-${Math.random().toString(36).slice(2, 9)}`
 export const nowISO = () => new Date().toISOString()
@@ -25,6 +25,30 @@ export function otherParty(c: { participants: [ID, ID] }, meId: ID): ID {
 export function unreadCount(c: { messages: { senderId: ID | 'system'; at: string }[]; readAt: Record<ID, string> }, meId: ID) {
   const read = c.readAt[meId] ? new Date(c.readAt[meId]).getTime() : 0
   return c.messages.filter(m => m.senderId !== meId && new Date(m.at).getTime() > read).length
+}
+
+export type InboxTab = 'active' | 'accepted' | 'archived'
+
+/** Which inbox tab a conversation belongs to. */
+export function inboxTab(c: Conversation): InboxTab {
+  if (c.trade.status === 'completed') return 'archived'
+  if (c.trade.proposal?.status === 'accepted') return 'accepted'
+  return 'active'
+}
+
+/** Short status label shown on an inbox row, from one student's point of view. */
+export function tradeBadge(c: Conversation, meId: ID): string {
+  const t = c.trade
+  if (t.status === 'completed') return 'Completed'
+  const p = t.proposal
+  if (!p) return ''
+  if (p.status === 'accepted') {
+    if (t.status === 'confirmed') return 'Confirmed'
+    return t.meetup ? 'Suggested meetup' : 'Arrange meetup'
+  }
+  const isCounter = t.history.some(h => h.by !== p.by)
+  if (p.by === meId) return isCounter ? 'Counter sent' : 'Offer sent'
+  return isCounter ? 'Counter received' : 'Offer received'
 }
 
 /* ------------------------------------------------------------------ */
@@ -246,6 +270,16 @@ export const L = {
       c.trade.history.push(c.trade.proposal)
       c.trade.proposal = null
     }
+  },
+
+  /** The sender pulls back an offer that has not been answered yet. */
+  withdrawProposal(d: AppState, convId: ID, msgId: ID) {
+    const c = d.conversations.find(x => x.id === convId)
+    if (!c || !c.trade.proposal || c.trade.proposal.status !== 'pending') return
+    const me = d.students.find(s => s.id === d.currentUserId)
+    c.trade.history.push(c.trade.proposal)
+    c.trade.proposal = null
+    c.messages.push({ id: msgId, senderId: 'system', text: `${me?.name} cancelled the trade offer.`, at: nowISO() })
   },
 
   proposeMeetup(d: AppState, convId: ID, location: string, date: string, time: string, msgId: ID) {

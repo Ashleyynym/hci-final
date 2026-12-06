@@ -135,6 +135,7 @@ export function useActions() {
     setTradeItems: (convId: ID, userId: ID, items: TradeItem[]) => update(d => L.setTradeItems(d, convId, userId, items)),
     sendProposal: (convId: ID) => update(d => L.sendProposal(d, convId, uid('pr'), uid('m'))),
     respondProposal: (convId: ID, accept: boolean) => update(d => L.respondProposal(d, convId, accept, uid('m'))),
+    withdrawProposal: (convId: ID) => update(d => L.withdrawProposal(d, convId, uid('m'))),
     proposeMeetup: (convId: ID, location: string, date: string, time: string) =>
       update(d => L.proposeMeetup(d, convId, location, date, time, uid('m'))),
     confirmMeetup: (convId: ID) => update(d => L.confirmMeetup(d, convId, uid('m'))),

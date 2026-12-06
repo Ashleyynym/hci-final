@@ -5,7 +5,7 @@
  *
  *   npm run verify
  */
-import { L, queryRequests, queryListings, rating, otherParty, uid } from '../src/logic'
+import { L, queryRequests, queryListings, rating, otherParty, uid, inboxTab, tradeBadge } from '../src/logic'
 import { seedState, SCHEMA_VERSION } from '../src/seed'
 import type { AppState } from '../src/types'
 
@@ -127,6 +127,7 @@ L.proposeMeetup(s, convId, 'Rotunda steps', iso(2), '15:00', uid('m'))
 s = refresh(s)
 conv = s.conversations.find(c => c.id === convId)!
 check('Leo accepted the proposal', conv.trade.proposal?.status === 'accepted')
+check('accepted trade moves to the Accepted tab, waiting on a meetup confirm', inboxTab(conv) === 'accepted' && tradeBadge(conv, 'amber') === 'Suggested meetup')
 check('still negotiating until the meetup is confirmed by both', conv.trade.status === 'negotiating')
 
 // back to Amber to confirm
@@ -156,6 +157,7 @@ L.markComplete(s, convId, uid('m'), uid('m'))
 s = refresh(s)
 conv = s.conversations.find(c => c.id === convId)!
 check('trade completes when both sides mark it', conv.trade.status === 'completed')
+check('completed trade moves to Archived', inboxTab(conv) === 'archived')
 
 check('both students gained a successful trade',
   s.students.find(x => x.id === 'amber')!.successfulTrades === amberTradesBefore + 1 &&
@@ -198,7 +200,7 @@ console.log('\nExtras — seeded state, favorites, listing lifecycle')
 
 s = seedState()
 check('seed has students, posts and conversations',
-  s.students.length >= 5 && s.posts.length >= 15 && s.conversations.length >= 3)
+  s.students.length >= 5 && s.posts.length >= 15 && s.conversations.length >= 5)
 check('seed has a negotiating and a confirmed conversation',
   s.conversations.some(c => c.trade.status === 'negotiating') && s.conversations.some(c => c.trade.status === 'confirmed'))
 check('seed has a completed trade with ratings',
@@ -209,6 +211,26 @@ check('exchange filter works on listings',
   queryListings(s, { type: 'good', exchange: 'Meal swipe' }).every(p => p.tradeOptions.includes('Meal swipe')))
 check('condition filter works on listings',
   queryListings(s, { type: 'good', condition: 'Like new' }).every(p => p.condition === 'Like new'))
+
+// inbox tabs and badges on the seeded conversations
+const seeded = (id: string) => s.conversations.find(c => c.id === id)!
+check('seed: Max has an offer waiting under Active', inboxTab(seeded('c-max')) === 'active' && tradeBadge(seeded('c-max'), 'amber') === 'Offer received')
+check('seed: the same offer reads Offer sent for Max', tradeBadge(seeded('c-max'), 'max') === 'Offer sent')
+check('seed: accepted with a suggested meetup', inboxTab(seeded('c-nina')) === 'accepted' && tradeBadge(seeded('c-nina'), 'amber') === 'Suggested meetup')
+check('seed: confirmed meetup under Accepted', inboxTab(seeded('c-priya')) === 'accepted' && tradeBadge(seeded('c-priya'), 'amber') === 'Confirmed')
+check('seed: completed trade under Archived', inboxTab(seeded('c-jordan')) === 'archived')
+check('seed: plain chat has no badge', tradeBadge(seeded('c-leo'), 'amber') === '')
+
+// counter, then cancel
+L.switchUser(s, 'amber')
+L.setTradeItems(s, 'c-max', 'max', [{ id: uid('ti'), label: 'Over-ear headphones', postId: 'p-headphones', detail: 'Listing · One-time' }])
+L.sendProposal(s, 'c-max', uid('pr'), uid('m'))
+check('a counter replaces the pending offer', seeded('c-max').trade.proposal?.by === 'amber' && seeded('c-max').trade.proposal?.offers['max'][0].postId === 'p-headphones')
+check('badges read Counter sent / Counter received',
+  tradeBadge(seeded('c-max'), 'amber') === 'Counter sent' && tradeBadge(seeded('c-max'), 'max') === 'Counter received')
+L.withdrawProposal(s, 'c-max', uid('m'))
+check('the sender can cancel a pending offer', seeded('c-max').trade.proposal === null)
+check('earlier offers are kept in the history', seeded('c-max').trade.history.length === 2)
 
 L.switchUser(s, 'amber')
 L.toggleSave(s, 'p-headphones')

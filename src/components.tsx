@@ -1,4 +1,5 @@
 import React from 'react'
+import { Icon } from './icons'
 import { navigate } from './router'
 import { isSaved, useActions, useMyData, useStore } from './store'
 import type { Post } from './types'
@@ -50,13 +51,38 @@ export function ListingCard({ post }: { post: Post }) {
         <div className="chips">
           {post.type === 'good'
             ? <span className="chip">{post.condition}</span>
-            : <span className="chip accent">{post.frequency === 'recurring' ? '🔁 Recurring' : '📅 One-time'}</span>}
+            : <span className="chip accent"><Icon name={post.frequency === 'recurring' ? 'repeat' : 'calendar'} /> {post.frequency === 'recurring' ? 'Recurring' : 'One-time'}</span>}
         </div>
         <div className="meta">
           <span className="label">Open to</span><br />
           {post.tradeOptions.join(' · ') || 'Any fair offer'}{post.openToOther && post.tradeOptions.length ? ' · or other offers' : ''}
         </div>
         <div className="tiny muted" style={{ marginTop: 'auto', paddingTop: 4 }}>{owner?.name} · {relTime(post.createdAt)}</div>
+      </div>
+    </div>
+  )
+}
+
+/** Wide row card used for service listings (image sample left, details right). */
+export function ServiceRowCard({ post }: { post: Post }) {
+  const { state } = useStore()
+  const owner = state.students.find(s => s.id === post.ownerId)
+  return (
+    <div className="card rowcard srow" role="button" tabIndex={0}
+      onClick={() => navigate(`/p/${post.id}`)}
+      onKeyDown={e => { if (e.key === 'Enter') navigate(`/p/${post.id}`) }}>
+      <Thumb post={post} size="sample" />
+      <div className="grow">
+        <div className="between" style={{ alignItems: 'flex-start' }}>
+          <div className="strong" style={{ fontSize: 16 }}>{post.title}</div>
+          <SaveHeart post={post} inline />
+        </div>
+        <div style={{ margin: '4px 0 7px' }}>
+          <span className="chip accent"><Icon name={post.frequency === 'recurring' ? 'repeat' : 'calendar'} /> {post.frequency === 'recurring' ? 'Recurring' : 'One-time'}</span>
+        </div>
+        <div className="label" style={{ marginBottom: 4 }}>Open to</div>
+        <TradeChips post={post} max={3} />
+        <div className="tiny muted" style={{ marginTop: 7 }}>{owner?.name} · {relTime(post.createdAt)}</div>
       </div>
     </div>
   )
@@ -77,7 +103,7 @@ export function RequestCard({ post, action }: { post: Post; action?: React.React
           </div>
           <div style={{ marginTop: 5 }}>
             {post.neededBy
-              ? <span className="chip warn">🗓 {deadlineLabel(post.neededBy)}</span>
+              ? <span className="chip warn"><Icon name="calendar" /> {deadlineLabel(post.neededBy)}</span>
               : <span className="chip ghost">No deadline</span>}
           </div>
           <div className="tiny muted" style={{ marginTop: 6 }}>{owner?.name} · {relTime(post.createdAt)}</div>

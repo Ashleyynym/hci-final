@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ListingCard } from '../components'
+import { Icon } from '../icons'
+import { ListingCard, ServiceRowCard } from '../components'
 import { navigate } from '../router'
 import { GOOD_CATEGORIES, SERVICE_CATEGORIES, CONDITIONS } from '../seed'
 import { useStore } from '../store'
@@ -39,7 +40,7 @@ export default function Listings() {
     <>
       <div className="topbar">
         <div className="search">
-          <span aria-hidden>🔍</span>
+          <span aria-hidden><Icon name="search" /></span>
           <input
             type="text"
             value={q}
@@ -47,9 +48,9 @@ export default function Listings() {
             placeholder={tab === 'good' ? 'Search goods' : 'Search services'}
             aria-label="Search listings"
           />
-          {q && <button className="iconbtn" aria-label="Clear search" onClick={() => setQ('')}>✕</button>}
+          {q && <button className="iconbtn" aria-label="Clear search" onClick={() => setQ('')}><Icon name="x" /></button>}
         </div>
-        <button className="iconbtn" aria-label="Favorites" onClick={() => navigate('/favorites')}>🤍</button>
+        <button className="iconbtn" aria-label="Favorites" onClick={() => navigate('/favorites')}><Icon name="heart" /></button>
       </div>
 
       <UnderlineTabs
@@ -69,17 +70,22 @@ export default function Listings() {
       </div>
 
       <div className="resultrow">
-        <span className="resultcount">{results.length} result{results.length === 1 ? '' : 's'}</span>
+        <div>
+          <div className="browse-head">Browse listings</div>
+          <span className="resultcount">{results.length} result{results.length === 1 ? '' : 's'}</span>
+        </div>
         <SelectPill value={sort} onChange={setSort} placeholder="Sort" options={SORTS} />
       </div>
 
       {results.length === 0
-        ? <Empty icon="🔎" title="Nothing matches yet" note="Try clearing a filter or searching something broader." />
-        : (
-          <div className="grid2">
-            {results.map(p => <ListingCard key={p.id} post={p} />)}
-          </div>
-        )}
+        ? <Empty icon="search" title="Nothing matches yet" note="Try clearing a filter or searching something broader." />
+        : tab === 'service'
+          ? results.map(p => <ServiceRowCard key={p.id} post={p} />)
+          : (
+            <div className="grid2">
+              {results.map(p => <ListingCard key={p.id} post={p} />)}
+            </div>
+          )}
     </>
   )
 }
