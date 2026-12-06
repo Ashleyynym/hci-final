@@ -117,7 +117,7 @@ for (const route of ROUTES) {
       !html.includes('Nails and campus swaps') ||
       html.includes("UVA '28") ||
       !html.includes('data-migration-probe') ||
-      !html.includes('21|2028|Undeclared|wishlist-removed') ||
+      !html.includes('23|2028|Undeclared|wishlist-removed') ||
       !html.includes('<span class="tiny strong">Listings</span>') ||
       !html.includes('<span class="tiny strong">Requests</span>') ||
       !html.includes('<span class="tiny strong">Likes</span>') ||
@@ -144,12 +144,13 @@ for (const route of ROUTES) {
       throw new Error('the own profile should center its avatar above the name')
     }
     if (route === '/u/max' && (
-      !html.includes('Not verified') ||
+      html.includes('Not verified') ||
+      html.includes('Verified account') ||
       !html.includes('profile-public-stats-sticky') ||
       !html.includes('public-profile-tabs-sticky') ||
       html.includes("UVA '27")
     )) {
-      throw new Error('public profiles should show verification status without campus metadata')
+      throw new Error('public profiles should not show verification status or campus metadata')
     }
     if (route === '/u/leo' && (
       !html.includes('class="underline-tabs"') ||

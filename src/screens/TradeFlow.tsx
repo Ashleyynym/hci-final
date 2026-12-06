@@ -3,7 +3,7 @@ import { Icon } from '../icons'
 import { back, navigate } from '../router'
 import { otherParty, useActions, useStore } from '../store'
 import type { TradeItem } from '../types'
-import { Avatar, Empty, StarPicker, Thumb, fmtDateLong, fmtTime, useToast } from '../ui'
+import { Avatar, Empty, Sheet, StarPicker, Thumb, fmtDateLong, fmtTime, useToast } from '../ui'
 
 function useConv(convId: string) {
   const { state } = useStore()
@@ -291,8 +291,12 @@ export function ConfirmReceipt({ convId }: { convId: string }) {
   const { state, conv, other, me, otherId } = useConv(convId)
   const actions = useActions()
   const toast = useToast()
+  const [wrongOpen, setWrongOpen] = useState(false)
+  const [reporting, setReporting] = useState(false)
+  const [reason, setReason] = useState<'spam' | 'harassment' | 'inappropriate' | 'other' | ''>('')
   if (!conv || !other) return <Missing />
   const offers = conv.trade.proposal?.offers || conv.trade.offers
+  const first = other.name.split(' ')[0]
 
   const Side = ({ items }: { items: TradeItem[] }) => {
     const first = items[0]
@@ -323,12 +327,50 @@ export function ConfirmReceipt({ convId }: { convId: string }) {
           navigate(`/c/${convId}/rate`, { replace: true })
         }}><Icon name="check" /> Yes, I received everything</button>
         <div style={{ height: 10 }} />
-        <button className="btn block" onClick={() => {
-          actions.sendMessage(convId, 'Something was not right with our exchange. Can we sort it out?')
-          toast(`Message sent to ${other.name.split(' ')[0]} — the trade stays open`)
-          navigate(`/c/${convId}`, { replace: true })
-        }}>Something is wrong</button>
+        <button className="btn block" onClick={() => { setReporting(false); setReason(''); setWrongOpen(true) }}>Something is wrong</button>
       </div>
+      <Sheet open={wrongOpen} onClose={() => setWrongOpen(false)} title="Something is wrong">
+        <p className="tiny muted">The trade stays open either way. What would you like to do?</p>
+        {!reporting
+          ? (
+            <div className="sheet-list">
+              <button className="item" onClick={() => {
+                actions.sendMessage(convId, 'Something was not right with our exchange. Can we sort it out?')
+                toast(`Message sent to ${first} — the trade stays open`)
+                navigate(`/c/${convId}`, { replace: true })
+              }}>
+                <Icon name="message" /> Message {first} and sort it out
+              </button>
+              <button className="item report-conversation-button" onClick={() => setReporting(true)}>
+                <Icon name="alert" /> Report {first}
+              </button>
+            </div>
+          )
+          : (
+            <>
+              <div className="field">
+                <label htmlFor="wrong-reason">Why are you reporting {first}?</label>
+                <select id="wrong-reason" className="full" value={reason} onChange={e => setReason(e.target.value as typeof reason)}>
+                  <option value="">Choose a reason</option>
+                  <option value="spam">Spam or scam</option>
+                  <option value="harassment">Harassment or bullying</option>
+                  <option value="inappropriate">Inappropriate content</option>
+                  <option value="other">Did not get what was agreed / something else</option>
+                </select>
+              </div>
+              <div className="btnrow">
+                <button className="btn" onClick={() => setReporting(false)}>Back</button>
+                <button className="btn danger" disabled={!reason} onClick={() => {
+                  if (!reason) return
+                  actions.reportConversation(convId, reason)
+                  toast(`Report saved — the trade stays open`)
+                  navigate(`/c/${convId}`, { replace: true })
+                }}>Submit report</button>
+              </div>
+            </>
+          )}
+        <div style={{ height: 8 }} />
+      </Sheet>
     </>
   )
 }

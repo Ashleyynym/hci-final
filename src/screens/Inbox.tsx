@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Icon } from '../icons'
-import { inboxTab, tradeBadge, type InboxTab } from '../logic'
+import { inboxTab, tradeBadge, unseenNotices, type InboxTab } from '../logic'
 import { navigate } from '../router'
-import { otherParty, unreadCount, useStore } from '../store'
+import { blockedBetween, otherParty, unreadCount, useStore } from '../store'
 import type { Conversation, TradeItem } from '../types'
 import { Avatar, Empty, Thumb, fmtDateLong, fmtTime, relTime } from '../ui'
 
@@ -30,13 +30,13 @@ export default function Inbox() {
   const { state } = useStore()
   const me = state.currentUserId
   const [tab, setTab] = useState<InboxTab>('active')
-  const [activeFilter, setActiveFilter] = useState<'all' | 'unread'>('all')
+  const [activeFilter, setActiveFilter] = useState<'all' | 'unread' | 'received' | 'sent'>('all')
   const [archivedTab, setArchivedTab] = useState<ArchivedTab>('completed')
   const [q, setQ] = useState('')
 
   const mine = useMemo(
-    () => state.conversations.filter(c => c.participants.includes(me)),
-    [state.conversations, me],
+    () => state.conversations.filter(c => c.participants.includes(me) && !blockedBetween(state, me, otherParty(c, me))),
+    [state.conversations, state.userData, me],
   )
   const activeConversations = useMemo(
     () => mine.filter(c => inboxTab(c) === 'active' && c.messages.length > 0),
@@ -46,6 +46,12 @@ export default function Inbox() {
     () => activeConversations.filter(c => unreadCount(c, me) > 0).length,
     [activeConversations, me],
   )
+
+  // a pending offer (or counter) waiting on me is "received"; one I am waiting on is "sent"
+  const offerDirection = (c: Conversation) =>
+    c.trade.proposal?.status === 'pending' ? (c.trade.proposal.by === me ? 'sent' : 'received') : null
+
+  const hasUnseen = unseenNotices(state, me).length > 0
 
   const list = useMemo(() => {
     const matches = (c: Conversation) => {
@@ -58,7 +64,11 @@ export default function Inbox() {
     return mine
       .filter(c => inboxTab(c) === tab)
       .filter(c => tab !== 'active' || c.messages.length > 0)
-      .filter(c => tab !== 'active' || activeFilter === 'all' || unreadCount(c, me) > 0)
+      .filter(c => {
+        if (tab !== 'active' || activeFilter === 'all') return true
+        if (activeFilter === 'unread') return unreadCount(c, me) > 0
+        return offerDirection(c) === activeFilter
+      })
       .filter(c => tab !== 'archived' || (
         archivedTab === 'completed'
           ? c.trade.status === 'completed'
@@ -96,7 +106,11 @@ export default function Inbox() {
     <>
       <div className="topbar">
         <h1>Inbox</h1>
-        <button className="iconbtn" aria-label="Trade history" onClick={() => navigate('/trades')}><Icon name="bell" /></button>
+        <button className="iconbtn" aria-label={hasUnseen ? 'Notifications (unread)' : 'Notifications'} style={{ position: 'relative' }}
+          onClick={() => navigate('/trades')}>
+          <Icon name="bell" />
+          {hasUnseen && <span className="bell-dot" aria-hidden />}
+        </button>
       </div>
 
       <div className="search" style={{ marginBottom: 12 }}>
@@ -117,7 +131,9 @@ export default function Inbox() {
         <div className="chips inbox-subtabs" role="tablist" aria-label="Active conversations">
           {([
             { value: 'all', label: 'All' },
-            { value: 'unread', label: `Unread${unreadActiveCount ? ` (${unreadActiveCount})` : ''}` },
+            { value: 'unread', label: 'Unread' },
+            { value: 'received', label: 'Offers received' },
+            { value: 'sent', label: 'Offers sent' },
           ] as const).map(t => (
             <button key={t.value} role="tab" aria-pressed={activeFilter === t.value}
               className={`chip selectable inbox-subtab ${activeFilter === t.value ? 'selected' : ''}`}

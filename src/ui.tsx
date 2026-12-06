@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { Icon } from './icons'
 import { daysUntil } from './logic'
 import type { Post, Student } from './types'
@@ -236,20 +236,32 @@ export function Sheet({ open, onClose, title, children }: {
 
 /* ---------------- toast ---------------- */
 
-const ToastCtx = createContext<(msg: string) => void>(() => {})
+export type ToastAction = { label: string; onClick: () => void }
+const ToastCtx = createContext<(msg: string, action?: ToastAction) => void>(() => {})
 export const useToast = () => useContext(ToastCtx)
 
 export function ToastHost({ children }: { children: React.ReactNode }) {
-  const [msg, setMsg] = useState<string | null>(null)
+  const [current, setCurrent] = useState<{ msg: string; action?: ToastAction } | null>(null)
+  const show = useCallback((msg: string, action?: ToastAction) => setCurrent({ msg, action }), [])
   useEffect(() => {
-    if (!msg) return
-    const t = setTimeout(() => setMsg(null), 2400)
+    if (!current) return
+    // a toast with something to tap stays up longer
+    const t = setTimeout(() => setCurrent(null), current.action ? 5000 : 2400)
     return () => clearTimeout(t)
-  }, [msg])
+  }, [current])
   return (
-    <ToastCtx.Provider value={setMsg}>
+    <ToastCtx.Provider value={show}>
       {children}
-      {msg && <div className="toast" role="status">{msg}</div>}
+      {current && (
+        <div className={`toast ${current.action ? 'has-action' : ''}`} role="status">
+          <span>{current.msg}</span>
+          {current.action && (
+            <button className="toast-action" onClick={() => { current.action!.onClick(); setCurrent(null) }}>
+              {current.action.label}
+            </button>
+          )}
+        </div>
+      )}
     </ToastCtx.Provider>
   )
 }

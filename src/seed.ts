@@ -1,6 +1,7 @@
+import { settleTradePosts } from './settle'
 import type { AppState, Conversation, Post, Student, UserData } from './types'
 
-export const SCHEMA_VERSION = 21
+export const SCHEMA_VERSION = 23
 
 export const GOOD_CATEGORIES = [
   'Furniture', 'Electronics', 'Books & supplies', 'Clothing', 'Kitchen', 'Dorm decor', 'Sports & outdoors', 'Other',
@@ -49,12 +50,12 @@ export const students: Student[] = [
   },
   {
     id: 'jordan', name: 'Jordan K.', verified: false, classYear: '2029', major: 'Undeclared',
-    bio: 'First year, trying to furnish a very empty dorm room.',
+    bio: 'First year. I cut hair for my hall and I am looking for a chemistry tutor.',
     avatar: '', color: '#e3d7f5', successfulTrades: 2, ratingSum: 10, ratingCount: 2,
   },
   {
     id: 'nina', name: 'Nina T.', verified: false, classYear: '2027', major: 'Studio Art',
-    bio: 'Studio art major. I bake, I letter, I need a bike.',
+    bio: 'Studio art major. I bake, I paint, and I am after a proper easel.',
     instagram: 'nina.bakes', avatar: '', color: '#f9d9d0', successfulTrades: 7, ratingSum: 32.9, ratingCount: 7,
   },
 ]
@@ -166,9 +167,9 @@ export const posts: Post[] = [
     openToOther: true, status: 'open', neededBy: null,
   },
   {
-    id: 'r-haircut-jordan', kind: 'request', type: 'service', ownerId: 'jordan', title: 'Haircut before formal',
-    description: 'Simple trim, nothing fancy. Formal is at the end of the week.',
-    category: 'Beauty', images: ['photos/scissors.jpg'], createdAt: daysAgo(1), tradeOptions: [],
+    id: 'r-haircut-jordan', kind: 'request', type: 'service', ownerId: 'jordan', title: 'Suit pressing before formal',
+    description: 'Just a quick steam and press. Formal is at the end of the week.',
+    category: 'Other', images: ['photos/clothes.jpg'], createdAt: daysAgo(1), tradeOptions: [],
     openToOther: true, status: 'closed', neededBy: dateIn(4),
   },
 
@@ -432,7 +433,7 @@ export const userData: Record<string, UserData> = {
     ],
     saved: [
       { postId: 'p-chair', groupId: 'g-dorm', savedAt: daysAgo(2) },
-      { postId: 'p-fridge', groupId: 'g-dorm', savedAt: daysAgo(1) },
+      { postId: 'p-fridge', groupId: 'g-dorm', savedAt: daysAgo(50) }, // since traded: shows as unavailable
       { postId: 'p-calc', groupId: 'g-services', savedAt: daysAgo(4) },
       { postId: 'p-cake', groupId: 'g-services', savedAt: daysAgo(5) },
     ],
@@ -496,8 +497,8 @@ posts.push(
     description: 'Aluminium laptop stand and a glass desk vase. Bought for a room I no longer have.', tradeOptions: ['Ride to the airport'] }),
   good({ id: 'p-tripod', ownerId: 'max', title: 'Camera tripod', photo: 'tripod', days: 4, category: 'Electronics', condition: 'Good',
     description: 'Aluminium tripod, extends to about five feet, quick release plate included.', tradeOptions: ['Statics textbook'] }),
-  good({ id: 'p-citybike', ownerId: 'jordan', title: 'City bike with basket', photo: 'bike-parked', days: 11, category: 'Sports & outdoors', condition: 'Fair',
-    description: 'Silver step-through with a rear rack. Front tyre needs air and the bell is rusty, otherwise solid.', tradeOptions: ['Chemistry tutor'] }),
+  good({ id: 'p-citybike', ownerId: 'jordan', title: 'Hiking backpack', photo: 'backpack', days: 11, category: 'Sports & outdoors', condition: 'Fair',
+    description: 'Forty litre pack from a summer of trail work. One zip sticks and the straps are faded, otherwise solid.', tradeOptions: ['Chemistry tutor'] }),
   good({ id: 'p-mugs', ownerId: 'nina', title: 'Hand-glazed coffee mugs', photo: 'coffee', days: 5, category: 'Kitchen', condition: 'New',
     description: 'Set of two mugs from my ceramics studio. Dishwasher safe, every pair a little different.', tradeOptions: ['Standing easel', 'Brow threading'] }),
   // a past listing for someone other than Amber
@@ -688,6 +689,113 @@ userData.amber.saved.push(
   { postId: 'p-mealprep', groupId: 'g-services', savedAt: daysAgo(1) },
   { postId: 'p-mugs', groupId: 'g-dorm', savedAt: daysAgo(2) },
 )
+
+/** Tags for the sample posts. They show on the post page and link into browse. */
+export const SEED_TAGS: Record<string, string[]> = {
+  'p-lamp': ['study', 'lighting', 'dorm'],
+  'p-gel': ['nails', 'self-care', 'formal'],
+  'p-bike': ['cycling', 'commute'],
+  'p-gradphotos-amber': ['photography', 'graduation'],
+  'r-chair-amber': ['study', 'dorm', 'furniture'],
+  'r-mirror-amber': ['dorm', 'decor'],
+  'p-chair': ['study', 'dorm', 'furniture'],
+  'p-bikefix': ['cycling', 'repairs'],
+  'p-headphones': ['audio', 'study'],
+  'p-tripod': ['photography', 'gear'],
+  'p-oldchair': ['study', 'furniture'],
+  'r-textbook-max': ['engineering', 'textbooks'],
+  'r-lessons-max': ['music', 'beginner'],
+  'p-calc': ['math', 'exam-prep', 'study'],
+  'p-textbooks': ['chemistry', 'textbooks', 'pre-med'],
+  'r-ride-priya': ['travel', 'break'],
+  'p-laptopstand': ['study', 'desk-setup'],
+  'p-proofread': ['writing', 'essays'],
+  'r-coat-priya': ['winter', 'clothing'],
+  'p-gradphotos': ['photography', 'graduation'],
+  'p-backpack': ['photography', 'gear'],
+  'r-tripod-leo': ['photography', 'gear'],
+  'p-headshots': ['photography', 'career'],
+  'r-lamp-leo': ['lighting', 'dorm'],
+  'p-fridge': ['dorm', 'kitchen'],
+  'r-bike-jordan': ['cycling', 'commute'],
+  'r-haircut-jordan': ['formal', 'clothing'],
+  'p-citybike': ['outdoors', 'travel'],
+  'p-haircuts': ['hair', 'self-care', 'formal'],
+  'r-tutor-jordan': ['chemistry', 'exam-prep'],
+  'p-cake': ['baking', 'birthday'],
+  'p-posters': ['art', 'decor', 'dorm'],
+  'r-easel-nina': ['art', 'studio'],
+  'r-brow-nina': ['self-care', 'formal'],
+  'p-mugs': ['handmade', 'kitchen', 'art'],
+  'p-makeup': ['formal', 'self-care'],
+  'p-guitar': ['music', 'beginner'],
+  'p-records': ['reading', 'books'],
+  'p-lessons': ['music', 'beginner'],
+  'r-coffee-sam': ['kitchen', 'dorm'],
+  'r-photos-sam': ['photography', 'music'],
+  'p-plants': ['plants', 'decor', 'dorm'],
+  'p-coats': ['clothing', 'thrifted'],
+  'p-mealprep': ['cooking', 'vegetarian'],
+  'r-guitar-tess': ['music', 'beginner'],
+  'r-movers-tess': ['moving', 'apartment'],
+}
+for (const post of posts) {
+  if (SEED_TAGS[post.id]) post.tags = [...SEED_TAGS[post.id]]
+}
+
+// Sample trades that are already complete follow the same rule as live ones:
+// what changed hands is no longer listed or requested.
+for (const conversation of conversations) {
+  if (conversation.trade.status === 'completed') settleTradePosts(posts, conversation)
+}
+
+/** Sample exchange options that pointed at something since traded away or received. */
+const COHERENT_TRADE_OPTIONS: Record<string, { from: string[]; to: string[] }> = {
+  'p-haircuts': { from: ['Bike'], to: ['Chemistry tutor'] },
+  'r-tutor-jordan': { from: ['Dorm haircuts', 'Mini fridge'], to: ['Dorm haircuts', 'Hiking backpack'] },
+  'r-easel-nina': { from: ['Custom birthday cakes', 'Hand-painted dorm posters'], to: ['Custom birthday cakes', 'Formal makeup'] },
+  'r-brow-nina': { from: ['Custom birthday cakes', 'Hand-painted dorm posters'], to: ['Custom birthday cakes', 'Formal makeup'] },
+}
+const applyCoherentTradeOptions = (list: Post[]) => {
+  for (const post of list) {
+    const fix = COHERENT_TRADE_OPTIONS[post.id]
+    if (fix && JSON.stringify(post.tradeOptions) === JSON.stringify(fix.from)) post.tradeOptions = [...fix.to]
+  }
+}
+applyCoherentTradeOptions(posts)
+
+/** Brings saved copies of the sample data in line with the current samples:
+ *  adds tags, and fixes sample students who offered what they were asking for.
+ *  Anything the user has edited is left alone. */
+export function migrateDemoCoherence(state: AppState) {
+  const seedPost = (id: string) => posts.find(p => p.id === id)
+  for (const post of state.posts) {
+    if (!post.tags && SEED_TAGS[post.id]) post.tags = [...SEED_TAGS[post.id]]
+    const current = seedPost(post.id)
+    if (!current) continue
+    if ((post.id === 'p-citybike' && post.title === 'City bike with basket') ||
+      (post.id === 'r-haircut-jordan' && post.title === 'Haircut before formal')) {
+      post.title = current.title
+      post.description = current.description
+      post.category = current.category
+      post.images = [...current.images]
+      post.tags = current.tags ? [...current.tags] : post.tags
+    }
+  }
+  const oldBios: Record<string, string[]> = {
+    jordan: ['First year, trying to furnish a very empty dorm room.', 'First year. I cut hair for my hall and I am looking for a bike to get around campus.'],
+    nina: ['Studio art major. I bake, I letter, I need a bike.'],
+  }
+  for (const student of state.students) {
+    const current = students.find(s => s.id === student.id)
+    if (current && oldBios[student.id]?.includes(student.bio)) student.bio = current.bio
+  }
+  // completed trades retire what changed hands, including trades finished before this rule existed
+  for (const conversation of state.conversations) {
+    if (conversation.trade.status === 'completed') settleTradePosts(state.posts, conversation)
+  }
+  applyCoherentTradeOptions(state.posts)
+}
 
 export function seedState(): AppState {
   return {

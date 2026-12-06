@@ -41,6 +41,7 @@ export type Post = {
   frequency?: Frequency // all listings
   acceptKind?: AcceptKind // what the poster takes in exchange
   social?: string // service listings - instagram handle
+  tags?: string[] // free-form labels the poster adds
   tradeOptions: string[] // "open to" / "can offer" chips
   openToOther: boolean
   status: ListingStatus | RequestStatus
@@ -117,6 +118,9 @@ export type ConversationReport = {
 export type UserData = {
   saved: SavedPost[]
   groups: FavGroup[]
+  blocked?: ID[] // students this user has blocked
+  deletedNotices?: { id: string; title: string; at: string }[] // favorites whose listing was deleted
+  seenNotices?: string[] // ids of bell updates already looked at
 }
 
 export type AppState = {

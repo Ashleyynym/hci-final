@@ -3,6 +3,7 @@ import { Icon } from './icons'
 import { navigate, useRoute } from './router'
 import { unreadCount, useStore } from './store'
 import { ToastHost } from './ui'
+import { FavoriteGroupPrompt } from './components'
 import Compose from './screens/Compose'
 import ConversationScreen from './screens/Conversation'
 import Favorites from './screens/Favorites'
@@ -102,7 +103,7 @@ export default function App() {
         </div>
         {!hideTabs && <nav className="tabbar" aria-label="Main">
           {TABS.map(t => (
-            <button key={t.key} aria-pressed={activeTab === t.key} onClick={() => navigate(t.to)}>
+            <button key={t.key} className={t.key === 'compose' ? 'post-tab' : undefined} aria-pressed={activeTab === t.key} onClick={() => navigate(t.to)}>
               <span className="tabic"><Icon name={t.icon} /></span>
               {t.label}
               {t.key === 'inbox' && unread > 0 && <span className="dot" aria-label={`${unread} unread`} />}
@@ -110,6 +111,7 @@ export default function App() {
           ))}
         </nav>}
       </div>
+      <FavoriteGroupPrompt />
     </ToastHost>
   )
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../icons'
 import { back, navigate, withReturnTo } from '../router'
-import { useActions, useMyData, useStore } from '../store'
+import { blockedBetween, useActions, useMyData, useStore } from '../store'
 import type { ItemType, Post } from '../types'
 import { Empty, Sheet, Thumb, UnderlineTabs, useToast } from '../ui'
 
@@ -15,13 +15,16 @@ export function FavoritesView({ newGroupSignal = 0, inlineHeader = true }: { new
   const [moving, setMoving] = useState<Post | null>(null)
   const [groupMenu, setGroupMenu] = useState<string | null>(null)
   const [type, setType] = useState<ItemType>('good')
+  const [availability, setAvailability] = useState<'all' | 'available' | 'unavailable'>('all')
   useEffect(() => { if (newGroupSignal) setNewGroup(true) }, [newGroupSignal])
 
   const savedPosts = useMemo(() => {
     return data.saved
       .map(s => ({ saved: s, post: state.posts.find(p => p.id === s.postId) }))
       .filter((x): x is { saved: typeof x.saved; post: Post } => !!x.post && x.post.kind === 'listing')
-  }, [data.saved, state.posts])
+      .filter(x => !blockedBetween(state, state.currentUserId, x.post.ownerId))
+      .filter(x => availability === 'all' || (x.post.status === 'live') === (availability === 'available'))
+  }, [data.saved, state.posts, state.userData, state.currentUserId, availability])
 
   const typeItems = savedPosts.filter(({ post }) => post.type === type)
   const groups = [...data.groups, { id: '__ungrouped', name: 'Ungrouped' }]
@@ -48,10 +51,20 @@ export function FavoritesView({ newGroupSignal = 0, inlineHeader = true }: { new
         { value: 'good', label: 'Goods' },
         { value: 'service', label: 'Services' },
       ]} />
-      <div style={{ height: 12 }} />
+      <div className="chips" role="tablist" aria-label="Availability" style={{ margin: '0 0 12px' }}>
+        {([
+          { value: 'all', label: 'All' },
+          { value: 'available', label: 'Available' },
+          { value: 'unavailable', label: 'Unavailable' },
+        ] as const).map(o => (
+          <button key={o.value} role="tab" aria-pressed={availability === o.value}
+            className={`chip selectable ${availability === o.value ? 'selected' : ''}`}
+            onClick={() => setAvailability(o.value)}>{o.label}</button>
+        ))}
+      </div>
       {typeItems.length === 0 && (
-        <Empty icon="heart" title={`No saved ${type === 'good' ? 'goods' : 'services'} yet`}
-          note="Tap the heart on a listing to save it here." />
+        <Empty icon="heart" title={availability === 'all' ? `No saved ${type === 'good' ? 'goods' : 'services'} yet` : `No ${availability} ${type === 'good' ? 'goods' : 'services'}`}
+          note={availability === 'all' ? 'Tap the heart on a listing to save it here.' : undefined} />
       )}
 
       {groups.map(g => {
@@ -77,7 +90,7 @@ export function FavoritesView({ newGroupSignal = 0, inlineHeader = true }: { new
                     <div className="body">
                       <button className="title" style={{ textAlign: 'left' }} onClick={() => navigate(withReturnTo(`/p/${post.id}`, '/favorites'))}>{post.title}</button>
                       <div className="between favorite-meta-row">
-                        <div className="meta">{post.condition || 'Good'}</div>
+                        <div className="meta">{post.status === 'live' ? post.condition || 'Good' : 'Unavailable'}</div>
                         <div className="row favorite-actions">
                           <button className="iconbtn" aria-label={`Remove ${post.title} from favorites`}
                             onClick={() => { actions.removeSaved(post.id); toast('Removed from favorites') }}><Icon name="heart" fill style={{ color: '#d6453d' }} /></button>
@@ -103,7 +116,7 @@ export function FavoritesView({ newGroupSignal = 0, inlineHeader = true }: { new
                       <button className="iconbtn" aria-label={`Options for ${post.title}`} onClick={() => setMoving(post)}><Icon name="more" /></button>
                     </div>
                   </div>
-                  <div className="tiny muted">Service · {post.frequency === 'recurring' ? 'Recurring' : 'One-time'}</div>
+                  <div className="tiny muted">{post.status === 'live' ? `Service · ${post.frequency === 'recurring' ? 'Recurring' : 'One-time'}` : 'Unavailable'}</div>
                 </div>
               </div>
             ))}

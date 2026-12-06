@@ -1,9 +1,10 @@
 import { OpenToOtherOffers, SaveHeart } from '../components'
+import { useState } from 'react'
 import { Icon } from '../icons'
 import { navigate, withReturnTo } from '../router'
-import { rating, useActions, useStore } from '../store'
+import { blockedBetween, otherParty, rating, useActions, useStore } from '../store'
 import type { Post } from '../types'
-import { Avatar, Empty, Thumb, cleanRequestTitle, deadlineLabel, fmtDate, relTime, requestTitle, useToast } from '../ui'
+import { Avatar, Empty, Sheet, Thumb, cleanRequestTitle, deadlineLabel, fmtDate, relTime, requestTitle, useToast } from '../ui'
 
 const ACCEPT_LABEL: Record<string, string> = {
   goods: 'Accepts goods only',
@@ -17,6 +18,49 @@ const ACCEPT_LABEL: Record<string, string> = {
  *  - good listing:    details, actions stacked, seller, then their requests
  *  - request:         details and deadline, actions stacked, requester, then their listings
  */
+/** "First trade with them" or "Traded 2× before"; the second opens the list
+ *  of completed trades between you and this person. */
+function TradeHistoryNote({ ownerId }: { ownerId: string }) {
+  const { state } = useStore()
+  const [open, setOpen] = useState(false)
+  const me = state.currentUserId
+  const owner = state.students.find(s => s.id === ownerId)
+  if (!owner || ownerId === me) return null
+  const past = state.conversations
+    .filter(c => c.trade.status === 'completed' && c.participants.includes(me) && c.participants.includes(ownerId))
+    .sort((a, b) => (b.trade.completedAt || b.createdAt).localeCompare(a.trade.completedAt || a.createdAt))
+  if (past.length === 0) return <span className="trade-history-note">First trade with them</span>
+  const first = owner.name.split(' ')[0]
+  const labels = (c: typeof past[number], who: string) => {
+    const offers = c.trade.proposal?.offers || c.trade.offers
+    return (offers[who] || []).map(i => i.label).join(' + ') || 'Nothing'
+  }
+  return (
+    <>
+      <button className="trade-history-note" onClick={e => { e.stopPropagation(); setOpen(true) }}>
+        Traded {past.length}× before
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={`Your trades with ${first}`}>
+        <div className="sheet-list">
+          {past.map(c => (
+            <button key={c.id} className="item" onClick={() => { setOpen(false); navigate(`/c/${c.id}`) }}>
+              <Icon name="swap" />
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'block' }}>{labels(c, me)} for {labels(c, otherParty(c, me))}</span>
+                <span className="tiny muted" style={{ display: 'block', fontWeight: 400 }}>
+                  You gave · you got{c.trade.completedAt ? ` · ${fmtDate(c.trade.completedAt.slice(0, 10))}` : ''}
+                </span>
+              </span>
+              <Icon name="chevronRight" />
+            </button>
+          ))}
+        </div>
+        <div style={{ height: 8 }} />
+      </Sheet>
+    </>
+  )
+}
+
 export default function PostDetail({ postId, returnTo }: { postId: string; returnTo?: string }) {
   const { state } = useStore()
   const actions = useActions()
@@ -33,7 +77,16 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
   }
 
   const owner = state.students.find(s => s.id === post.ownerId)!
+  if (blockedBetween(state, state.currentUserId, post.ownerId)) {
+    return (
+      <>
+        <div className="topbar"><button className="iconbtn" onClick={() => navigate('/listings', { replace: true })} aria-label="Back to listings"><Icon name="back" /></button><h1>Unavailable</h1></div>
+        <Empty icon="alert" title="This post is unavailable" />
+      </>
+    )
+  }
   const firstName = owner.name.split(' ')[0]
+  const tradeHistoryNote = <TradeHistoryNote ownerId={owner.id} />
   const mine = post.ownerId === state.currentUserId
   const isRequest = post.kind === 'request'
   const isService = post.kind === 'listing' && post.type === 'service'
@@ -61,6 +114,21 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
       : `/c/${convId}/offer`)
   }
 
+  const available = isRequest ? post.status === 'open' : post.status === 'live'
+  const endedBanner = available ? null : (
+    <div className="banner warn ended-banner" role="status">
+      <Icon name="alert" />
+      <span>
+        <span className="strong">{isRequest ? 'Request closed' : 'Listing ended'}</span>
+        <span style={{ display: 'block' }}>
+          {mine
+            ? (isRequest ? 'Nobody can reply to it while it is closed.' : 'Nobody can make an offer on it while it is ended.')
+            : `${post.status === 'traded' ? 'It has already been traded. ' : ''}You can still message ${firstName}.`}
+        </span>
+      </span>
+    </div>
+  )
+
   const statusChip = isRequest
     ? (post.status === 'open' ? null : <span className="chip">Closed</span>)
     : post.status === 'live' ? null : <span className="chip">{post.status === 'traded' ? 'Traded' : 'Ended'}</span>
@@ -87,6 +155,12 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
     <div className="chips" style={{ marginTop: 8 }}>
       {post.condition && <span className="chip">{post.condition}</span>}
       <span className="chip">{post.category}</span>
+      {(post.tags || []).map(tag => (
+        <button key={tag} className="chip ghost tag-chip" aria-label={`Browse posts tagged ${tag}`}
+          onClick={() => navigate(`/${post.kind === 'request' ? 'requests' : 'listings'}?tag=${encodeURIComponent(tag)}&type=${post.type}`)}>
+          #{tag}
+        </button>
+      ))}
     </div>
   )
 
@@ -129,6 +203,7 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
         {post.social
           ? <a className="tiny linkbtn" href={`https://instagram.com/${post.social}`} target="_blank" rel="noreferrer"><Icon name="instagram" /> @{post.social} <Icon name="external" /></a>
           : <div className="tiny muted"><Icon name="star" fill /> {rating(owner).toFixed(1)}</div>}
+        {tradeHistoryNote}
       </div>
       <button className="linkbtn tiny" onClick={() => navigate(profileLink)}>View profile <Icon name="arrowRight" /></button>
     </div>
@@ -136,14 +211,18 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
 
   /** Goods and request layout: poster block with rating. */
   const posterBlock = (
-    <button className="row poster-block" onClick={() => navigate(profileLink)}>
-      <Avatar student={owner} size="lg" />
-      <div style={{ textAlign: 'left' }}>
-        <div className="strong" style={{ fontSize: 17 }}>{owner.name}</div>
-        <div className="muted"><Icon name="star" fill /> {rating(owner).toFixed(1)} ({owner.ratingCount})</div>
-        <div className="tiny muted">{owner.successfulTrades} trades</div>
-      </div>
-    </button>
+    <div className="row poster-block">
+      <button className="poster-block-main" onClick={() => navigate(profileLink)} aria-label={`View ${owner.name}'s profile`}>
+        <Avatar student={owner} size="lg" />
+        <span>
+          <span className="strong" style={{ fontSize: 17, display: 'block' }}>{owner.name}</span>
+          <span className="muted" style={{ display: 'block' }}><Icon name="star" fill /> {rating(owner).toFixed(1)} ({owner.ratingCount})</span>
+          <span className="tiny muted" style={{ display: 'block' }}>{owner.successfulTrades} trades</span>
+        </span>
+      </button>
+      <span style={{ flex: 1 }} />
+      {tradeHistoryNote}
+    </div>
   )
 
   const row = (title: string, list: Post[], sub: (p: Post) => string) => list.length > 0 && (
@@ -205,6 +284,7 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
     return (
       <>
         {topbar(post.title)}
+        {endedBanner}
         {headline}
         {posterLine}
         <div className="divider" />
@@ -218,7 +298,7 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
         <div className="divider" />
         {mine ? ownerActions : (
           <div className="btnrow">
-            <button className="btn primary" onClick={offer}>Make trade offer</button>
+            {available && <button className="btn primary" onClick={offer}>Make trade offer</button>}
             <button className="btn" onClick={message}>Message</button>
           </div>
         )}
@@ -229,6 +309,7 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
   return (
     <>
       {topbar(isRequest ? 'Request details' : 'Listing details')}
+      {endedBanner}
       {headline}
       {metaChips}
       {description}
@@ -238,7 +319,7 @@ export default function PostDetail({ postId, returnTo }: { postId: string; retur
       {mine ? ownerActions : (
         <div className="stack" style={{ gap: 8, padding: '0 28px' }}>
           <button className="btn block" onClick={message}>Message {firstName}</button>
-          <button className="btn primary block" onClick={offer}>Make trade offer</button>
+          {available && <button className="btn primary block" onClick={offer}>Make trade offer</button>}
         </div>
       )}
       {posterBlock}

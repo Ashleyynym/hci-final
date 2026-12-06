@@ -15,7 +15,8 @@ const SORTS: Sort[] = ['Newest first', 'Oldest first', 'A to Z']
 export default function Listings() {
   const { state } = useStore()
   const route = useRoute()
-  const [tab, setTab] = useState<ItemType>('good')
+  const tag = route.parts[0] === 'listings' ? route.query.get('tag') || '' : ''
+  const [tab, setTab] = useState<ItemType>(route.query.get('type') === 'service' ? 'service' : 'good')
   const [q, setQ] = useState(route.query.get('q') || '')
   const [category, setCategory] = useState('')
   const [condition, setCondition] = useState('')
@@ -24,11 +25,13 @@ export default function Listings() {
 
   useEffect(() => {
     setQ(route.parts[0] === 'listings' ? route.query.get('q') || '' : '')
+    const routeType = route.query.get('type')
+    if (routeType === 'good' || routeType === 'service') setTab(routeType)
   }, [route.raw])
 
   const results = useMemo(
-    () => queryListings(state, { type: tab, q, category, condition, frequency, sort }),
-    [state, tab, q, category, condition, frequency, sort])
+    () => queryListings(state, { type: tab, tag, q, category, condition, frequency, sort }),
+    [state, tab, tag, q, category, condition, frequency, sort])
 
   const clear = () => { setCategory(''); setCondition(''); setFrequency('') }
   const anyFilter = category || condition || frequency
@@ -57,6 +60,15 @@ export default function Listings() {
         onChange={v => { setTab(v); clear() }}
         options={[{ value: 'good', label: 'Goods' }, { value: 'service', label: 'Services' }]}
       />
+
+      {tag && (
+        <div className="tag-filter">
+          <span>Showing posts tagged</span>
+          <span className="chip accent">#{tag}
+            <button aria-label={`Stop filtering by ${tag}`} onClick={() => navigate('/listings', { replace: true })}><Icon name="x" /></button>
+          </span>
+        </div>
+      )}
 
       <div className="filters">
         <SelectPill value={category} onChange={setCategory} placeholder="Category"

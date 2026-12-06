@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Icon } from '../icons'
 import { back, navigate } from '../router'
 import { rating, useActions, useStore } from '../store'
-import { Avatar, imageFileToDataUrl, useToast } from '../ui'
+import { Avatar, Sheet, imageFileToDataUrl, useToast } from '../ui'
 
 const COLORS = ['#f5c9d6', '#cfe0f7', '#d8ecd6', '#f7e2c0', '#e3d7f5', '#f9d9d0', '#cdeae6', '#e9e2c8']
 
@@ -17,6 +17,11 @@ export default function Settings() {
   const [instagram, setInstagram] = useState(me.instagram || '')
   const [color, setColor] = useState(me.color)
   const [avatarImage, setAvatarImage] = useState(me.avatarImage || '')
+  const [blockedOpen, setBlockedOpen] = useState(false)
+  const [selectedBlocked, setSelectedBlocked] = useState<string | null>(null)
+  const blocked = (state.userData[me.id]?.blocked || [])
+    .map(id => state.students.find(s => s.id === id))
+    .filter((s): s is NonNullable<typeof s> => !!s)
 
   const save = () => {
     actions.saveProfile({
@@ -43,9 +48,39 @@ export default function Settings() {
       </div>
 
       <div className="sheet-list card" style={{ padding: '2px 12px' }}>
-        <button className="item" onClick={() => navigate('/trades')}><Icon name="swap" /> Trade history<span style={{ flex: 1 }} /><Icon name="chevronRight" /></button>
+        <button className="item" onClick={() => navigate('/trades?view=history')}><Icon name="swap" /> Trade history<span style={{ flex: 1 }} /><Icon name="chevronRight" /></button>
         <button className="item" onClick={() => navigate('/favorites')}><Icon name="heart" /> Favorites<span style={{ flex: 1 }} /><Icon name="chevronRight" /></button>
+        <button className="item" onClick={() => { setSelectedBlocked(null); setBlockedOpen(true) }}>
+          <Icon name="block" /> Blocked users
+          <span style={{ flex: 1 }} />
+          {blocked.length > 0 && <span className="tiny muted">{blocked.length}</span>}
+          <Icon name="chevronRight" />
+        </button>
       </div>
+
+      <Sheet open={blockedOpen} onClose={() => setBlockedOpen(false)} title="Blocked users">
+        {blocked.length === 0
+          ? <p className="tiny muted">You have not blocked anyone. You can block someone from the three dots at the top of a chat.</p>
+          : <p className="tiny muted">You and the people you block cannot see each other&apos;s listings or requests. Tap a name to unblock.</p>}
+        <div className="sheet-list">
+          {blocked.map(s => (
+            <div key={s.id}>
+              <button className="item" aria-expanded={selectedBlocked === s.id}
+                onClick={() => setSelectedBlocked(selectedBlocked === s.id ? null : s.id)}>
+                <Avatar student={s} size="sm" /> {s.name}
+              </button>
+              {selectedBlocked === s.id && (
+                <button className="btn sm block" style={{ margin: '0 0 10px' }} onClick={() => {
+                  actions.unblockUser(s.id)
+                  setSelectedBlocked(null)
+                  toast(`Unblocked ${s.name}`)
+                }}>Unblock {s.name}</button>
+              )}
+            </div>
+          ))}
+        </div>
+        <div style={{ height: 8 }} />
+      </Sheet>
 
       <div className="section-title">Edit profile</div>
       <div className="field">

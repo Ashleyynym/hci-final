@@ -1,9 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { L, uid } from './logic'
-import { migrateDemoConversationExamples, migrateDemoTradeOptions, SCHEMA_VERSION, seedState, students as seedStudents } from './seed'
+import { migrateDemoCoherence, migrateDemoConversationExamples, migrateDemoTradeOptions, SCHEMA_VERSION, seedState, students as seedStudents } from './seed'
 import type { AppState, ID, Post, Student, TradeItem, UserData } from './types'
 
-export { uid, nowISO, rating, isSaved, otherParty, unreadCount, ensureUserData } from './logic'
+export { uid, nowISO, rating, isSaved, otherParty, unreadCount, ensureUserData, blockedBetween } from './logic'
 
 const KEY = 'campus-swap:v1'
 
@@ -13,7 +13,7 @@ function load(): AppState {
     if (raw) {
       const parsed = JSON.parse(raw) as AppState
       if (parsed && parsed.version === SCHEMA_VERSION) return parsed
-      if (parsed && (parsed.version === 11 || parsed.version === 12 || parsed.version === 13 || parsed.version === 14 || parsed.version === 15 || parsed.version === 16 || parsed.version === 17 || parsed.version === 18 || parsed.version === 19 || parsed.version === 20)) {
+      if (parsed && (parsed.version === 11 || parsed.version === 12 || parsed.version === 13 || parsed.version === 14 || parsed.version === 15 || parsed.version === 16 || parsed.version === 17 || parsed.version === 18 || parsed.version === 19 || parsed.version === 20 || parsed.version === 21 || parsed.version === 22)) {
         const previousVersion = parsed.version
         parsed.version = SCHEMA_VERSION
         parsed.students.forEach(student => {
@@ -46,6 +46,7 @@ function load(): AppState {
           })
         }
         L.removeRequestFavorites(parsed)
+        migrateDemoCoherence(parsed)
         return parsed
       }
     }
@@ -159,6 +160,9 @@ export function useActions() {
       update(d => L.addGroup(d, id, name))
       return id
     },
+    markNoticesSeen: () => update(d => L.markNoticesSeen(d)),
+    blockUser: (id: ID) => update(d => L.blockUser(d, id)),
+    unblockUser: (id: ID) => update(d => L.unblockUser(d, id)),
     renameGroup: (id: ID, name: string) => update(d => L.renameGroup(d, id, name)),
     deleteGroup: (id: ID) => update(d => L.deleteGroup(d, id)),
 

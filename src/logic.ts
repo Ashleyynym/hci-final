@@ -4,6 +4,7 @@
  * verification script in scripts/ drives the same functions headlessly, so what
  * gets tested is exactly what the screens run.
  */
+import { settleTradePosts } from './settle'
 import type { AppState, Conversation, ConversationReport, ID, Post, Student, TradeItem, UserData } from './types'
 
 export const uid = (prefix = 'x') => `${prefix}-${Math.random().toString(36).slice(2, 9)}`
@@ -53,13 +54,58 @@ export function tradeBadge(c: Conversation, meId: ID): string {
   return isCounter ? 'Counter received' : 'Offer received'
 }
 
+export type Notice = { id: string; kind: 'counter' | 'unavailable' | 'relisted' | 'deleted'; text: string; at?: string; to: string }
+
+/** What the bell shows for one student. Worked out from the current state, so
+ *  a notice clears itself once it stops being true (the counter is answered,
+ *  the favorite is removed). */
+export function notificationsFor(state: AppState, meId: ID): Notice[] {
+  const out: Notice[] = []
+  for (const c of state.conversations) {
+    if (!c.participants.includes(meId)) continue
+    const otherId = otherParty(c, meId)
+    if (blockedBetween(state, meId, otherId)) continue
+    const p = c.trade.proposal
+    if (p && p.status === 'pending' && p.by !== meId && c.trade.history.some(h => h.by === meId)) {
+      const other = state.students.find(s => s.id === otherId)
+      out.push({ id: `counter-${p.id}`, kind: 'counter', text: `${other?.name || 'Someone'} countered your offer`, at: p.at, to: `/c/${c.id}` })
+    }
+  }
+  for (const saved of state.userData[meId]?.saved || []) {
+    const post = state.posts.find(x => x.id === saved.postId)
+    if (!post || post.kind !== 'listing' || blockedBetween(state, meId, post.ownerId)) continue
+    if (post.status !== 'live') {
+      out.push({ id: `gone-${post.id}`, kind: 'unavailable', text: `${post.title}, an item you liked, is no longer available`, to: `/p/${post.id}` })
+    } else if (post.createdAt > saved.savedAt) {
+      // relisting stamps the listing with a fresh date, later than when it was saved
+      out.push({ id: `back-${post.id}-${post.createdAt}`, kind: 'relisted', text: `${post.title}, an item you favorited, has been relisted`, at: post.createdAt, to: `/p/${post.id}` })
+    }
+  }
+  // a deleted listing is gone from the posts, so its notice is kept on the student's own data
+  for (const gone of state.userData[meId]?.deletedNotices || []) {
+    out.push({ id: gone.id, kind: 'deleted', text: `${gone.title}, an item you liked, has been deleted`, at: gone.at, to: '/favorites' })
+  }
+  return out.sort((a, b) => (b.at || '').localeCompare(a.at || ''))
+}
+
+/** Bell updates this student has not opened the bell on yet. */
+export function unseenNotices(state: AppState, meId: ID): Notice[] {
+  const seen = new Set(state.userData[meId]?.seenNotices || [])
+  return notificationsFor(state, meId).filter(n => !seen.has(n.id))
+}
+
 /* ------------------------------------------------------------------ */
 /* browse queries                                                      */
 /* ------------------------------------------------------------------ */
 
+/** True when either student has blocked the other. Blocking hides posts both ways. */
+export function blockedBetween(state: AppState, a: ID, b: ID) {
+  return !!state.userData[a]?.blocked?.includes(b) || !!state.userData[b]?.blocked?.includes(a)
+}
+
 export function matchesText(p: Post, q: string) {
   if (!q.trim()) return true
-  const hay = [p.title, p.description, p.category, ...(p.tradeOptions || [])].join(' ').toLowerCase()
+  const hay = [p.title, p.description, p.category, ...(p.tags || []), ...(p.tradeOptions || [])].join(' ').toLowerCase()
   return q.toLowerCase().split(/\s+/).filter(Boolean).every(t => hay.includes(t))
 }
 
@@ -106,11 +152,16 @@ export function neededOk(p: Post, filter: string) {
   return true
 }
 
-export type ListingQuery = { type: Post['type']; q?: string; category?: string; condition?: string; frequency?: string; exchange?: string; sort?: string }
+export const hasTag = (p: Post, tag?: string) =>
+  !tag || (p.tags || []).some(t => t.toLocaleLowerCase() === tag.toLocaleLowerCase())
+
+export type ListingQuery = { type: Post['type']; tag?: string; q?: string; category?: string; condition?: string; frequency?: string; exchange?: string; sort?: string }
 
 export function queryListings(state: AppState, f: ListingQuery): Post[] {
   const list = state.posts.filter(p =>
     p.kind === 'listing' && p.status === 'live' && p.type === f.type &&
+    !blockedBetween(state, state.currentUserId, p.ownerId) &&
+    hasTag(p, f.tag) &&
     matchesText(p, f.q || '') &&
     (!f.category || p.category === f.category) &&
     (!f.condition || p.condition === f.condition) &&
@@ -119,11 +170,13 @@ export function queryListings(state: AppState, f: ListingQuery): Post[] {
   return sortPosts(list, f.sort || 'Newest first')
 }
 
-export type RequestQuery = { type: Post['type']; q?: string; category?: string; offer?: string; posted?: string; needed?: string; sort?: string }
+export type RequestQuery = { type: Post['type']; tag?: string; q?: string; category?: string; offer?: string; posted?: string; needed?: string; sort?: string }
 
 export function queryRequests(state: AppState, f: RequestQuery): Post[] {
   const list = state.posts.filter(p =>
     p.kind === 'request' && p.status === 'open' && p.type === f.type &&
+    !blockedBetween(state, state.currentUserId, p.ownerId) &&
+    hasTag(p, f.tag) &&
     matchesText(p, f.q || '') &&
     (!f.category || p.category === f.category) &&
     (!f.offer || p.tradeOptions.includes(f.offer)) &&
@@ -231,6 +284,14 @@ export const L = {
   },
 
   deletePost(d: AppState, id: ID) {
+    const post = d.posts.find(p => p.id === id)
+    if (post?.kind === 'listing') {
+      // tell everyone who had it in their favorites, before it disappears from them
+      for (const [userId, u] of Object.entries(d.userData)) {
+        if (userId === post.ownerId || !u.saved.some(s => s.postId === id)) continue
+        u.deletedNotices = [{ id: `deleted-${id}`, title: post.title, at: nowISO() }, ...(u.deletedNotices || [])].slice(0, 20)
+      }
+    }
     d.posts = d.posts.filter(p => p.id !== id)
     for (const u of Object.values(d.userData)) u.saved = u.saved.filter(s => s.postId !== id)
   },
@@ -260,6 +321,23 @@ export const L = {
   removeSaved(d: AppState, postId: ID) {
     const u = ensureUserData(d, d.currentUserId)
     u.saved = u.saved.filter(s => s.postId !== postId)
+  },
+
+  /** Opening the bell marks everything currently in it as seen. */
+  markNoticesSeen(d: AppState) {
+    ensureUserData(d, d.currentUserId).seenNotices = notificationsFor(d, d.currentUserId).map(n => n.id)
+  },
+
+  blockUser(d: AppState, userId: ID) {
+    if (userId === d.currentUserId) return
+    const u = ensureUserData(d, d.currentUserId)
+    u.blocked ||= []
+    if (!u.blocked.includes(userId)) u.blocked.push(userId)
+  },
+
+  unblockUser(d: AppState, userId: ID) {
+    const u = ensureUserData(d, d.currentUserId)
+    u.blocked = (u.blocked || []).filter(id => id !== userId)
   },
 
   addGroup(d: AppState, id: ID, name: string) { ensureUserData(d, d.currentUserId).groups.push({ id, name }) },
@@ -398,15 +476,8 @@ export const L = {
       if (s) s.successfulTrades += 1
     }
 
-    const involved = c.trade.proposal ? Object.values(c.trade.proposal.offers).flat() : Object.values(c.trade.offers).flat()
-    const ids = new Set<string>([c.postId, ...involved.map(i => i.postId).filter(Boolean) as string[]])
-    for (const pid of ids) {
-      const p = d.posts.find(x => x.id === pid)
-      if (!p) continue
-      if (p.kind === 'request') { p.status = 'closed'; continue }
-      // one-time listings move to Past listings; recurring stay live for future exchanges
-      if ((p.type === 'good' || p.frequency === 'one-time') && p.status === 'live') p.status = 'traded'
-    }
+    // one-time listings move to Past and fulfilled requests close; recurring services stay live
+    settleTradePosts(d.posts, c)
   },
 
   rateTrade(d: AppState, convId: ID, stars: number, text: string) {

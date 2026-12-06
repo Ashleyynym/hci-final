@@ -211,8 +211,8 @@ check('goods and services both have live listings',
   queryListings(s, { type: 'good' }).length > 0 && queryListings(s, { type: 'service' }).length > 0)
 check('seeded good listings are one-time only',
   s.posts.filter(p => p.kind === 'listing' && p.type === 'good').every(p => p.frequency === 'one-time'))
-check('sample listing trade options match the owner\'s open requests',
-  s.posts.filter(p => p.kind === 'listing').every(post => {
+check('sample live listing trade options match the owner\'s open requests',
+  s.posts.filter(p => p.kind === 'listing' && p.status === 'live').every(post => {
     const requestTitles = new Set(s.posts
       .filter(p => p.kind === 'request' && p.ownerId === post.ownerId && p.status === 'open')
       .map(p => p.title.trim().toLowerCase()))
@@ -250,7 +250,7 @@ jordanRequest.tradeOptions = ['Snacks', 'Laundry pods']
 jordanRequest.status = 'open'
 migrateDemoTradeOptions(legacySeed.posts)
 check('Jordan no longer offers a haircut in exchange for his own haircut request',
-  jordanHaircut.tradeOptions.join(',') === 'Bike' && jordanRequest.status === 'closed')
+  jordanHaircut.tradeOptions.join(',') === 'Chemistry tutor' && jordanRequest.status === 'closed')
 const kettleRequest = legacySeed.posts.find(p => p.id === 'r-coffee-sam')!
 kettleRequest.title = 'Coffee maker'
 migrateDemoTradeOptions(legacySeed.posts)
@@ -271,6 +271,12 @@ check('seed: Max has an offer waiting under Active', inboxTab(seeded('c-max')) =
 check('seed: the same offer reads Offer sent for Max', tradeBadge(seeded('c-max'), 'max') === 'Offer sent')
 check('seed: accepted with a suggested meetup', inboxTab(seeded('c-nina')) === 'accepted' && tradeBadge(seeded('c-nina'), 'amber') === 'Suggested meetup')
 check('seed: confirmed meetup under Accepted', inboxTab(seeded('c-priya')) === 'accepted' && tradeBadge(seeded('c-priya'), 'amber') === 'Confirmed')
+check('seed: a completed trade retires the typed-in item the giver had listed',
+  s.posts.find(p => p.id === 'p-fridge')!.status === 'traded')
+check('seed: a completed trade closes the receiver\'s matching request',
+  s.posts.find(p => p.id === 'r-bike-jordan')!.status === 'closed')
+check('seed: a recurring service stays live after a completed trade',
+  s.posts.find(p => p.id === 'p-gel')!.status === 'live')
 check('seed: completed trade under Archived', inboxTab(seeded('c-jordan')) === 'archived')
 check('seed: plain chat has no badge', tradeBadge(seeded('c-leo'), 'amber') === '')
 

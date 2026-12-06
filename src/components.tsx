@@ -3,8 +3,60 @@ import { Icon } from './icons'
 import { navigate, withReturnTo } from './router'
 import { isSaved, useActions, useMyData, useStore } from './store'
 import type { Post } from './types'
-import { Heart, Thumb, deadlineLabel, relTime, requestTitle } from './ui'
+import { Heart, Sheet, Thumb, deadlineLabel, relTime, requestTitle } from './ui'
 import { useToast } from './ui'
+
+/**
+ * The "add to group" sheet offered from the saved-to-favorites toast. It is
+ * mounted once at the app root, so it is not inside a clickable card, and
+ * SaveHeart opens it through this module-level handle.
+ */
+let openGroupPrompt: (postId: string) => void = () => {}
+
+export function FavoriteGroupPrompt() {
+  const { state } = useStore()
+  const data = useMyData()
+  const actions = useActions()
+  const toast = useToast()
+  const [postId, setPostId] = React.useState<string | null>(null)
+  const [name, setName] = React.useState('')
+  React.useEffect(() => {
+    openGroupPrompt = id => { setName(''); setPostId(id) }
+    return () => { openGroupPrompt = () => {} }
+  }, [])
+  const post = state.posts.find(p => p.id === postId)
+  const close = () => setPostId(null)
+  const moveTo = (groupId: string, groupName: string) => {
+    if (postId) actions.moveSaved(postId, groupId)
+    close()
+    toast(`Added to ${groupName}`)
+  }
+  const createAndMove = () => {
+    const n = name.trim()
+    if (!n) return
+    const existing = data.groups.find(g => g.name.toLocaleLowerCase() === n.toLocaleLowerCase())
+    moveTo(existing ? existing.id : actions.addGroup(n), existing ? existing.name : n)
+  }
+  return (
+    <Sheet open={!!postId && !!post} onClose={close} title="Add to a group">
+      {post && <div className="tiny muted" style={{ marginBottom: 6 }}>{post.title}</div>}
+      <div className="sheet-list">
+        {data.groups.map(g => (
+          <button key={g.id} className="item" onClick={() => moveTo(g.id, g.name)}>
+            <Icon name="folder" /> {g.name}
+          </button>
+        ))}
+      </div>
+      <div className="row" style={{ marginTop: 10 }}>
+        <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="New group name" aria-label="New group name"
+          onKeyDown={e => { if (e.key === 'Enter') createAndMove() }} />
+        <button className="btn primary sm" onClick={createAndMove} disabled={!name.trim()}>Create</button>
+      </div>
+      <button className="btn block" style={{ marginTop: 10 }} onClick={close}>Keep ungrouped</button>
+      <div style={{ height: 8 }} />
+    </Sheet>
+  )
+}
 
 export function SaveHeart({ post, inline }: { post: Post; inline?: boolean }) {
   const data = useMyData()
@@ -18,7 +70,8 @@ export function SaveHeart({ post, inline }: { post: Post; inline?: boolean }) {
       on={on}
       onClick={() => {
         actions.toggleSave(post.id)
-        toast(on ? 'Removed from favorites' : 'Saved to favorites · Ungrouped')
+        if (on) toast('Removed from favorites')
+        else toast('Saved to favorites', { label: 'Add to group', onClick: () => openGroupPrompt(post.id) })
       }}
     />
   )
@@ -31,7 +84,12 @@ export function TradeChips({ post, max = 3 }: { post: Post; max?: number }) {
     <div className="chips">
       {shown.map(t => <span key={t} className="chip">{t}</span>)}
       {extra > 0 && <span className="chip ghost">+{extra}</span>}
-      {post.openToOther && <span className="chip accent open-offers-chip"><Icon name="swap" /> Open to other offers</span>}
+      {post.openToOther && (
+        <span className="chip accent open-offers-chip">
+          <Icon name="swap" />
+          <span>Open to other offers</span>
+        </span>
+      )}
     </div>
   )
 }
@@ -54,7 +112,7 @@ export function ListingCard({ post, returnTo = '/listings' }: { post: Post; retu
   const owner = state.students.find(s => s.id === post.ownerId)
   const target = withReturnTo(`/p/${post.id}`, returnTo)
   return (
-    <div className="gcard" onClick={() => navigate(target)} role="button" tabIndex={0}
+    <div className="gcard listing-card" onClick={() => navigate(target)} role="button" tabIndex={0}
       onKeyDown={e => { if (e.key === 'Enter') navigate(target) }}>
       <div className="thumb">
         <Thumb post={post} />
@@ -86,7 +144,7 @@ export function ServiceRowCard({ post, returnTo = '/listings', editable = false,
   const owner = state.students.find(s => s.id === post.ownerId)
   const target = withReturnTo(`/p/${post.id}`, returnTo)
   return (
-    <div className="card rowcard srow" role="button" tabIndex={0}
+    <div className="card rowcard srow listing-card" role="button" tabIndex={0}
       onClick={() => navigate(target)}
       onKeyDown={e => { if (e.key === 'Enter') navigate(target) }}>
       <Thumb post={post} size="sample" />

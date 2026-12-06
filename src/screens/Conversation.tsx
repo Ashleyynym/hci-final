@@ -16,7 +16,7 @@ export default function ConversationScreen({ convId, hidePostTitle = false }: { 
   const toast = useToast()
   const me = state.currentUserId
   const conv = state.conversations.find(c => c.id === convId)
-  const [menu, setMenu] = useState(false)
+  const [menu, setMenu] = useState<{ top: number; right: number } | null>(null)
   const [reportOpen, setReportOpen] = useState(false)
   const [reportReason, setReportReason] = useState<'spam' | 'harassment' | 'inappropriate' | 'other' | ''>('')
   const [draft, setDraft] = useState('')
@@ -51,8 +51,17 @@ export default function ConversationScreen({ convId, hidePostTitle = false }: { 
   const offers = trade.proposal?.offers || trade.offers
   const give = offers[me] || []
   const get = offers[otherId] || []
+  // every item in the header opens its own post, not just the one the chat started from
+  const itemLinks = (items: TradeItem[]) => items.length === 0 ? '—' : items.map((i, n) => (
+    <span key={i.id}>
+      {n > 0 && ' + '}
+      {i.postId && state.posts.some(p => p.id === i.postId)
+        ? <button className="trade-summary-item" onClick={() => navigate(withReturnTo(`/p/${i.postId}`, `/c/${convId}`))}>{i.label}</button>
+        : <span>{i.label}</span>}
+    </span>
+  ))
   const summary = give.length || get.length
-    ? <>{give.map(i => i.label).join(' + ') || '—'} <Icon name="swap" /> {get.map(i => i.label).join(' + ') || '—'}</>
+    ? <>{itemLinks(give)} <Icon name="swap" /> {itemLinks(get)}</>
     : null
 
   const send = () => {
@@ -73,11 +82,18 @@ export default function ConversationScreen({ convId, hidePostTitle = false }: { 
               <span>{other.name}</span>
             </button>
           </h1>
-          <button className="iconbtn" aria-label="Conversation options" onClick={() => setMenu(true)}><Icon name="more" /></button>
+          <button className="iconbtn" aria-label="Conversation options" aria-haspopup="menu" aria-expanded={!!menu} onClick={e => {
+            // anchor the dropdown to the three dots
+            const r = e.currentTarget.getBoundingClientRect()
+            setMenu({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) })
+          }}><Icon name="more" /></button>
         </div>
-        {!hidePostTitle && (summary || post) && (
-          <button className="trade-summary" onClick={() => post && navigate(withReturnTo(`/p/${post.id}`, `/c/${convId}`))} aria-label="Open the post this conversation is about">
-            {summary || post?.title}
+        {!hidePostTitle && summary && (
+          <div className="trade-summary items">{summary}</div>
+        )}
+        {!hidePostTitle && !summary && post && (
+          <button className="trade-summary" onClick={() => navigate(withReturnTo(`/p/${post.id}`, `/c/${convId}`))} aria-label="Open the post this conversation is about">
+            {post.title}
           </button>
         )}
         {!trade.proposal && trade.status !== 'completed' && !trade.archiveReason && (
@@ -87,6 +103,9 @@ export default function ConversationScreen({ convId, hidePostTitle = false }: { 
         )}
         {trade.status !== 'completed' && trade.proposal?.status === 'pending' && (
           <ProposalCard convId={convId} />
+        )}
+        {trade.status !== 'completed' && trade.proposal?.status === 'accepted' && trade.meetup && (
+          <MeetupCard convId={convId} />
         )}
       </div>
 
@@ -106,7 +125,7 @@ export default function ConversationScreen({ convId, hidePostTitle = false }: { 
               <ProposalColumn label="You receive" items={get} returnTo={`/c/${convId}`} />
             </div>
           </details>
-          <MeetupCard convId={convId} />
+          {!trade.meetup && <MeetupCard convId={convId} />}
         </>
       )}
       <div className="stack" style={{ gap: 8 }}>
@@ -130,6 +149,7 @@ export default function ConversationScreen({ convId, hidePostTitle = false }: { 
 
       <div className="composer">
         <textarea
+          rows={1}
           ref={composerInput}
           value={draft}
           onChange={e => setDraft(e.target.value)}
@@ -140,19 +160,30 @@ export default function ConversationScreen({ convId, hidePostTitle = false }: { 
         <button className="btn primary sm" style={{ height: 40, padding: '0 16px' }} onClick={send} disabled={!draft.trim()} aria-label="Send message"><Icon name="send" /></button>
       </div>
 
-      <Sheet open={menu} onClose={() => setMenu(false)} title="Conversation">
-        <div className="sheet-list">
-          <button className="item" onClick={() => { setMenu(false); navigate(`/u/${other.id}`) }}>
-            <Icon name="user" /> View {other.name}&apos;s profile
-          </button>
-          <button className="item report-conversation-button" onClick={() => { setMenu(false); setReportOpen(true) }}>
-            <Icon name="alert" /> Report conversation
-          </button>
-          <button className="item" onClick={() => { actions.switchUser(other.id); setMenu(false); toast(`Now viewing as ${other.name}`) }}>
-            <Icon name="refresh" /> Switch to {other.name} (test the other side)
-          </button>
+      {menu && (
+        <div className="menu-backdrop" onClick={() => setMenu(null)}>
+          <div className="dropdown-menu sheet-list" role="menu" aria-label="Conversation options"
+            style={{ top: menu.top, right: menu.right }} onClick={e => e.stopPropagation()}>
+            <button className="item" role="menuitem" onClick={() => { setMenu(null); navigate(`/u/${other.id}`) }}>
+              <Icon name="user" /> View {other.name}&apos;s profile
+            </button>
+            <button className="item report-conversation-button" role="menuitem" onClick={() => { setMenu(null); setReportOpen(true) }}>
+              <Icon name="alert" /> Report conversation
+            </button>
+            <button className="item" role="menuitem" onClick={() => {
+              actions.blockUser(other.id)
+              setMenu(null)
+              toast(`Blocked ${other.name}. Unblock them in Settings.`)
+              navigate('/inbox')
+            }}>
+              <Icon name="block" /> Block {other.name}
+            </button>
+            <button className="item" role="menuitem" onClick={() => { actions.switchUser(other.id); setMenu(null); toast(`Now viewing as ${other.name}`) }}>
+              <Icon name="refresh" /> Switch to {other.name} (test the other side)
+            </button>
+          </div>
         </div>
-      </Sheet>
+      )}
       <Sheet open={reportOpen} onClose={() => setReportOpen(false)} title="Report conversation">
         <p className="tiny muted">Choose a reason. This report is saved in this local demo.</p>
         <div className="field">
@@ -278,13 +309,13 @@ function MeetupCard({ convId }: { convId: string }) {
 
   const mine = m.confirmedBy.includes(me)
   return (
-    <div className="card">
+    <div className="card thread-meetup-card">
       <div className="between">
         <div className="strong">{confirmed ? 'Meetup confirmed' : 'Suggested meetup'}</div>
         {confirmed && <span className="chip accent">Confirmed</span>}
       </div>
-      <div style={{ marginTop: 6 }}><Icon name="pin" /> {m.location}</div>
-      <div className="muted"><Icon name="calendar" /> {fmtDateLong(m.date)} · {fmtTime(m.time)}</div>
+      <div style={{ marginTop: 6 }}><Icon name="calendar" /> {fmtDateLong(m.date)} · {fmtTime(m.time)}</div>
+      <div className="muted"><Icon name="pin" /> {m.location}</div>
 
       {!confirmed && (
         <>
@@ -307,7 +338,7 @@ function MeetupCard({ convId }: { convId: string }) {
               ? `You confirmed receipt. Waiting for ${other.name}.`
               : 'Met up already? Confirm you received everything.'}
           </div>
-          <div className="btnrow">
+          <div className="btnrow meetup-actions">
             {conv.trade.completedBy.includes(me)
               ? <button className="btn sm" onClick={() => navigate(`/c/${convId}/rate`)}>
                 {conv.trade.ratings.some(r => r.by === me) ? 'Edit rating' : `Rate ${other.name.split(' ')[0]}`}

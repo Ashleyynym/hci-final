@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon, StarRow } from '../icons'
 import { ListingCard, RequestCard, ServiceRowCard } from '../components'
 import { back, navigate, withReturnTo } from '../router'
-import { otherParty, rating, useActions, useStore } from '../store'
+import { blockedBetween, otherParty, rating, useActions, useStore } from '../store'
 import type { ItemType, Post, Student, TradeItem } from '../types'
 import {
   Avatar, Empty, Segment, Sheet, Thumb, UnderlineTabs, deadlineLabel, fmtDateLong, fmtTime, imageFileToDataUrl, relTime, requestTitle, useToast,
@@ -15,14 +15,6 @@ const TYPE_OPTIONS: { value: ItemType; label: string }[] = [
   { value: 'good', label: 'Goods' },
   { value: 'service', label: 'Services' },
 ]
-
-function VerificationStatus({ verified }: { verified: boolean }) {
-  return (
-    <span className={`chip ${verified ? 'accent' : 'ghost'}`} aria-label={`Account ${verified ? 'verified' : 'not verified'}`}>
-      <Icon name={verified ? 'check' : 'alert'} /> {verified ? 'Verified account' : 'Not verified'}
-    </span>
-  )
-}
 
 function ReviewsSheet({ student, open, onClose }: { student: Student; open: boolean; onClose: () => void }) {
   const { state } = useStore()
@@ -143,12 +135,13 @@ export default function Profile({ tab: initialTab }: { tab?: string }) {
         </div>
       </div>
 
-      <div className="statline profile-stats-sticky">
-        <button className="linkbtn profile-rating" aria-label={`View ${me.ratingCount} reviews`} onClick={() => setReviewsOpen(true)}>
-          <Icon name="star" fill /> <span className="strong">{rating(me).toFixed(1)}</span>
+      <div className="statbar profile-stats-sticky">
+        <button className="stat linkbtn profile-rating" aria-label={`View ${me.ratingCount} reviews`} onClick={() => setReviewsOpen(true)}>
+          <div className="n"><Icon name="star" fill /> {rating(me).toFixed(1)}</div>
+          <div className="l">Rating</div>
         </button>
-        <span className="statdivider" />
-        <span><span className="strong">{me.successfulTrades}</span> successful trades</span>
+        <div className="statdivider" />
+        <div className="stat"><div className="n">{me.successfulTrades}</div><div className="l">Successful trades</div></div>
       </div>
 
       <div className="profile-tabs-sticky">
@@ -177,6 +170,49 @@ export default function Profile({ tab: initialTab }: { tab?: string }) {
 
 /* ---------------------------- listings ---------------------------- */
 
+/** "Are you sure" sheet for deleting one of your own posts. It spells out the
+ *  difference from ending/closing, and offers that softer option instead. */
+function DeletePostSheet({ post, onClose }: { post: Post | null; onClose: () => void }) {
+  const actions = useActions()
+  const toast = useToast()
+  const isRequest = post?.kind === 'request'
+  const noun = isRequest ? 'request' : 'listing'
+  const canSoften = post ? (isRequest ? post.status === 'open' : post.status === 'live') : false
+  return (
+    <Sheet open={!!post} onClose={onClose} title={`Delete this ${noun}?`}>
+      {post && (
+        <>
+          <p className="strong" style={{ margin: '0 0 6px' }}>{isRequest ? requestTitle(post) : post.title}</p>
+          <p className="muted" style={{ fontSize: 14, margin: '0 0 6px' }}>
+            {isRequest
+              ? <><span className="strong">Closing</span> a request takes it down, but it stays in your Closed requests so you can reopen it later.</>
+              : <><span className="strong">Ending</span> a listing takes it down, but it stays in your Past listings so you can relist it later.</>}
+          </p>
+          <p className="muted" style={{ fontSize: 14, margin: '0 0 14px' }}>
+            <span className="strong">Deleting</span> removes it forever. It cannot be brought back.
+          </p>
+          <div className="stack" style={{ gap: 8 }}>
+            {canSoften && (
+              <button className="btn block" onClick={() => {
+                if (isRequest) { actions.closeRequest(post.id); toast('Request closed — reopen it any time') }
+                else { actions.endListing(post.id); toast('Listing ended — relist it any time') }
+                onClose()
+              }}>{isRequest ? 'Close request instead' : 'End listing instead'}</button>
+            )}
+            <button className="btn danger block" onClick={() => {
+              actions.deletePost(post.id)
+              toast(`${isRequest ? 'Request' : 'Listing'} deleted`)
+              onClose()
+            }}><Icon name="trash" /> Delete forever</button>
+            <button className="btn block" onClick={onClose}>Cancel</button>
+          </div>
+          <div style={{ height: 8 }} />
+        </>
+      )}
+    </Sheet>
+  )
+}
+
 function MyListings() {
   const { state } = useStore()
   const actions = useActions()
@@ -184,6 +220,7 @@ function MyListings() {
   const [live, setLive] = useState<'live' | 'past'>('live')
   const [type, setType] = useState<ItemType>('good')
   const [offersPost, setOffersPost] = useState<Post | null>(null)
+  const [deleting, setDeleting] = useState<Post | null>(null)
 
   const list = state.posts.filter(p =>
     p.ownerId === state.currentUserId && p.kind === 'listing' && p.type === type &&
@@ -240,6 +277,8 @@ function MyListings() {
                   <Thumb post={p} />
                   <button className="heart" aria-label={`Edit ${p.title}`}
                     onClick={e => { e.stopPropagation(); navigate(`/compose?edit=${p.id}`) }}><Icon name="pencil" /></button>
+                  <button className="heart" style={{ right: 'auto', left: 7 }} aria-label={`Delete ${p.title}`}
+                    onClick={e => { e.stopPropagation(); setDeleting(p) }} onKeyDown={e => e.stopPropagation()}><Icon name="trash" /></button>
                 </div>
                 <div className="body">
                   <div className="title">{p.title}</div>
@@ -261,12 +300,18 @@ function MyListings() {
           : <>
             {list.map(p => (
               <ServiceRowCard key={p.id} post={p} returnTo="/profile" editable footer={
-                <button className="btn sm profile-offers-button" onClick={e => {
-                  e.stopPropagation()
-                  setOffersPost(p)
-                }} onKeyDown={e => e.stopPropagation()}>
-                  <Icon name="swap" /> {offersFor(p.id).length} {offersFor(p.id).length === 1 ? 'offer' : 'offers'}
-                </button>
+                <>
+                  <button className="btn sm profile-offers-button" onClick={e => {
+                    e.stopPropagation()
+                    setOffersPost(p)
+                  }} onKeyDown={e => e.stopPropagation()}>
+                    <Icon name="swap" /> {offersFor(p.id).length} {offersFor(p.id).length === 1 ? 'offer' : 'offers'}
+                  </button>
+                  <button className="btn sm danger" aria-label={`Delete ${p.title}`} onClick={e => {
+                    e.stopPropagation()
+                    setDeleting(p)
+                  }} onKeyDown={e => e.stopPropagation()}><Icon name="trash" /> Delete</button>
+                </>
               } />
             ))}
             <button className="card row profile-service-add" onClick={() => navigate(`/compose?kind=listing&type=${type}`)}>
@@ -292,6 +337,7 @@ function MyListings() {
                         <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 'auto' }}>
                           <button className="btn sm" onClick={() => { actions.relist(p.id); toast('Relisted — it is live again') }}>Relist</button>
                           {t && <button className="btn sm" onClick={() => navigate(`/c/${t.id}`)}>View trade</button>}
+                          <button className="btn sm danger" aria-label={`Delete ${p.title}`} onClick={() => setDeleting(p)}><Icon name="trash" /></button>
                         </div>
                       </div>
                     </div>
@@ -314,12 +360,17 @@ function MyListings() {
                       e.stopPropagation()
                       navigate(`/c/${t.id}`)
                     }}>View trade</button>}
+                    <button className="btn sm danger" aria-label={`Delete ${p.title}`} onClick={e => {
+                      e.stopPropagation()
+                      setDeleting(p)
+                    }}><Icon name="trash" /></button>
                   </>
                 } />
               )
             })}
         </>
       )}
+      <DeletePostSheet post={deleting} onClose={() => setDeleting(null)} />
       <Sheet open={!!offersPost} onClose={() => setOffersPost(null)} title={`Offers for ${offersPost?.title || ''}`}>
         {selectedOffers.length === 0
             ? <Empty icon="swap" title="No offers yet" />
@@ -368,6 +419,7 @@ function MyRequests() {
   const [status, setStatus] = useState<'open' | 'closed'>('open')
   const [type, setType] = useState<ItemType>('good')
   const [repliesPost, setRepliesPost] = useState<Post | null>(null)
+  const [deleting, setDeleting] = useState<Post | null>(null)
 
   const list = state.posts.filter(p =>
     p.ownerId === state.currentUserId && p.kind === 'request' && p.status === status && p.type === type)
@@ -435,6 +487,7 @@ function MyRequests() {
                     onClick={() => { actions.closeRequest(p.id); toast('Request closed') }}>Close</button>
                   : <button className="btn sm" style={{ marginTop: 'auto' }}
                     onClick={() => { actions.reopenRequest(p.id); toast('Request reopened') }}>Reopen</button>}
+                <button className="btn sm danger" aria-label={`Delete ${p.title}`} onClick={() => setDeleting(p)}><Icon name="trash" /> Delete</button>
               </div>
             </div>
           ))}
@@ -457,6 +510,8 @@ function MyRequests() {
               {status === 'open'
                 ? <button className="btn sm danger" onClick={() => { actions.closeRequest(p.id); toast('Request closed') }}>Close</button>
                 : <button className="btn sm" onClick={() => { actions.reopenRequest(p.id); toast('Request reopened') }}>Reopen</button>}
+              {' '}
+              <button className="btn sm danger" aria-label={`Delete ${p.title}`} onClick={() => setDeleting(p)}><Icon name="trash" /> Delete</button>
             </div>
           </div>
         ))}
@@ -464,6 +519,7 @@ function MyRequests() {
       <button className="btn block" style={{ marginTop: 8 }} onClick={() => navigate(`/compose?kind=request&type=${type}`)}>
         + New request
       </button>
+      <DeletePostSheet post={deleting} onClose={() => setDeleting(null)} />
       <Sheet open={!!repliesPost} onClose={() => setRepliesPost(null)} title={`Replies to ${repliesPost ? requestTitle(repliesPost) : ''}`}>
         {selectedReplies.length === 0
           ? <Empty icon="chat" title="No replies yet" />
@@ -579,6 +635,22 @@ export function PublicProfile({ userId }: { userId: string }) {
 
   if (!student) return <Empty icon="alert" title="Student not found" />
   if (student.id === state.currentUserId) return <Profile />
+  if (blockedBetween(state, state.currentUserId, userId)) {
+    const iBlocked = !!state.userData[state.currentUserId]?.blocked?.includes(userId)
+    return (
+      <>
+        <div className="topbar public-profile-head">
+          <button className="iconbtn" onClick={back} aria-label="Back"><Icon name="back" /></button>
+          <h1 style={{ fontSize: 17 }}>{iBlocked ? student.name : 'Profile'}</h1>
+        </div>
+        <Empty icon="alert" title={iBlocked ? `You blocked ${student.name}` : 'This profile is unavailable'}
+          note={iBlocked ? 'You cannot see each other\'s listings or requests.' : undefined} />
+        {iBlocked && (
+          <button className="btn block" onClick={() => actions.unblockUser(userId)}>Unblock {student.name}</button>
+        )}
+      </>
+    )
+  }
 
   const live = state.posts.filter(p => p.ownerId === userId && p.kind === 'listing' && p.status === 'live')
   const reqs = state.posts.filter(p => p.ownerId === userId && p.kind === 'request' && p.status === 'open')
@@ -587,6 +659,7 @@ export function PublicProfile({ userId }: { userId: string }) {
   const liked = (state.userData[userId]?.saved || [])
     .map(saved => state.posts.find(p => p.id === saved.postId))
     .filter((p): p is NonNullable<typeof p> => !!p && p.kind === 'listing')
+    .filter(p => !blockedBetween(state, state.currentUserId, p.ownerId))
   const likedGoods = liked.filter(p => p.type === 'good')
   const likedServices = liked.filter(p => p.type === 'service')
 
@@ -607,7 +680,6 @@ export function PublicProfile({ userId }: { userId: string }) {
       <div style={{ textAlign: 'center' }}>
         <div style={{ display: 'flex', justifyContent: 'center' }}><Avatar student={student} size="lg" /></div>
         <h2 style={{ margin: '8px 0 2px' }}>{student.name}</h2>
-        <div style={{ marginBottom: 6 }}><VerificationStatus verified={student.verified} /></div>
         {student.instagram && (
           <a className="tiny linkbtn instagram-link" href={`https://instagram.com/${student.instagram}`} target="_blank" rel="noreferrer">
             <Icon name="instagram" /> {student.instagram}
@@ -625,6 +697,7 @@ export function PublicProfile({ userId }: { userId: string }) {
       <div className="statbar profile-public-stats-sticky">
         <button className="stat linkbtn profile-rating" aria-label={`View ${student.ratingCount} reviews`} onClick={() => setReviewsOpen(true)}>
           <div className="n"><Icon name="star" fill /> {rating(student).toFixed(1)}</div>
+          <div className="l">Rating</div>
         </button>
         <div className="statdivider" />
         <div className="stat"><div className="n">{student.successfulTrades}</div><div className="l">Successful trades</div></div>

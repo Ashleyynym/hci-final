@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../icons'
 import { RequestCard } from '../components'
-import { navigate } from '../router'
+import { navigate, useRoute } from '../router'
 import { GOOD_CATEGORIES, SERVICE_CATEGORIES } from '../seed'
 import { useActions, useStore } from '../store'
 import type { ItemType, Post } from '../types'
@@ -15,7 +15,13 @@ const NEEDED = ['Within 3 days', 'Within a week', 'Within a month', 'Has a deadl
 export default function Requests() {
   const { state } = useStore()
   const actions = useActions()
-  const [tab, setTab] = useState<ItemType>('good')
+  const route = useRoute()
+  const tag = route.parts[0] === 'requests' ? route.query.get('tag') || '' : ''
+  const [tab, setTab] = useState<ItemType>(route.query.get('type') === 'service' ? 'service' : 'good')
+  useEffect(() => {
+    const routeType = route.query.get('type')
+    if (routeType === 'good' || routeType === 'service') setTab(routeType)
+  }, [route.raw])
   const [q, setQ] = useState('')
   const [category, setCategory] = useState('')
   const [posted, setPosted] = useState('')
@@ -23,8 +29,8 @@ export default function Requests() {
   const [sort, setSort] = useState('Soonest deadline')
 
   const results = useMemo(
-    () => queryRequests(state, { type: tab, q, category, posted, needed, sort }),
-    [state, tab, q, category, posted, needed, sort])
+    () => queryRequests(state, { type: tab, tag, q, category, posted, needed, sort }),
+    [state, tab, tag, q, category, posted, needed, sort])
 
   const clear = () => { setCategory(''); setPosted(''); setNeeded('') }
   const anyFilter = category || posted || needed
@@ -59,6 +65,15 @@ export default function Requests() {
         onChange={v => { setTab(v); clear() }}
         options={[{ value: 'good', label: 'Goods' }, { value: 'service', label: 'Services' }]}
       />
+
+      {tag && (
+        <div className="tag-filter">
+          <span>Showing posts tagged</span>
+          <span className="chip accent">#{tag}
+            <button aria-label={`Stop filtering by ${tag}`} onClick={() => navigate('/requests', { replace: true })}><Icon name="x" /></button>
+          </span>
+        </div>
+      )}
 
       <div className="filters">
         <SelectPill value={category} onChange={setCategory} placeholder="Category"
